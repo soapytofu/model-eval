@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Secrets — never commit credentials
+.env
+.env.*
+!.env.example
+
+# Experiment outputs (large, generated). Keep the directory itself.
+results/*
+!results/.gitkeep
+
+# Upstream tau2 writes simulation/log artifacts under its data dir
+data/simulations/
+data/tau2/results/
+llm_logs/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
