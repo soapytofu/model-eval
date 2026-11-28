@@ -48,12 +48,20 @@ def test_all_conditions_same_tasks_and_seeds(tmp_path):
     text = "".join(p.read_text() for p in exp.rglob("*.json"))
     assert "sk-or-test-secret-value-123" not in text
     assert recs[0]["provenance"]["repo_commit"]
+    # Token metrics and usage survive redaction as numbers.
+    m = recs[0]["metrics"]
+    assert m["agent_prompt_tokens"] > 0 and isinstance(m["agent_completion_tokens"], int)
+    assert isinstance(recs[0]["inference_log"][0]["usage"]["prompt_tokens"], int)
+    assert isinstance(recs[0]["phases"]["pre"]["agent_prompt_tokens"], int)
     # Analysis works on real runner output.
     from evalaware import analysis
 
     assert analysis.main([str(exp)]) == 0
     summary = (exp / "analysis" / "summary.csv").read_text()
     assert summary.count("openrouter_test_agent") == 5
+    import pandas as pd
+
+    assert pd.read_csv(exp / "analysis" / "summary.csv")["mean_agent_prompt_tokens"].notna().all()
 
 
 def test_existing_experiment_requires_resume(tmp_path):

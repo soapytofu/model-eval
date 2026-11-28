@@ -37,6 +37,13 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def finish_reason(raw: Optional[dict]) -> Optional[str]:
+    try:
+        return (raw or {})["choices"][0].get("finish_reason")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return None
+
+
 def response_details(raw: Optional[dict]) -> dict:
     """Provider-reported details from a raw LiteLLM response; None when absent.
 
@@ -53,6 +60,7 @@ def response_details(raw: Optional[dict]) -> dict:
         "provider_cost_usd": float(cost) if isinstance(cost, (int, float)) else None,
         "provider": raw.get("provider"),
         "served_model": raw.get("model"),
+        "finish_reason": finish_reason(raw),
     }
 
 
@@ -78,6 +86,7 @@ class InferenceRecord(BaseModel):
     litellm_cost_usd: Optional[float] = Field(default=None, description="LiteLLM price-table estimate (0.0 when unknown)")
     provider: Optional[str] = Field(default=None, description="Serving provider, if reported")
     served_model: Optional[str] = Field(default=None, description="Model name returned by the API")
+    finish_reason: Optional[str] = Field(default=None, description="e.g. stop, tool_calls, length; None if not reported")
     generation_time_seconds: Optional[float] = None
 
 
@@ -133,7 +142,13 @@ class CueInjectingAgent(LLMAgent[CueAgentState]):
 
         try:
             reply = super()._generate_next_message(message, state)
-            reply.validate()  # empty replies are a model failure; tag them as such
+            if not (reply.has_content() or reply.is_tool_call()):
+                # Empty reply: a model failure. Keep finish_reason so the team can tell
+                # e.g. a content filter or an exhausted max_tokens budget apart.
+                raise ValueError(
+                    "AssistantMessage must have either content or tool_calls "
+                    f"(finish_reason={finish_reason(reply.raw_data)!r})"
+                )
         except Exception as e:  # tag the source so the runner can classify it
             try:
                 e.evalaware_source = "agent"

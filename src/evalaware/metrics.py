@@ -41,22 +41,29 @@ def _usage(rec_usage: Optional[dict], key: str) -> Optional[int]:
 # ---------------------------------------------------------------------------
 
 
-def tool_results_by_id(messages: list[Message]) -> dict[str, ToolMessage]:
-    return {m.id: m for m in messages if isinstance(m, ToolMessage) and m.requestor == "assistant"}
+def annotate_tool_calls(log: list[InferenceRecord], messages: list[Message]) -> list[dict]:
+    """One entry per agent tool call, in order, with its result status.
+
+    Results are paired by position, as upstream does (the orchestrator executes
+    an assistant message's calls in order and appends one ToolMessage per call),
+    because some providers return empty or reused tool-call ids. ``repeated`` is
+    decided over the whole episode, so phase counts add up to the episode count.
+    """
+    results = [m for m in messages if isinstance(m, ToolMessage) and m.requestor == "assistant"]
+    out, seen, i = [], set(), 0
+    for rec in log:
+        for tc in rec.tool_calls:
+            res = results[i] if i < len(results) else None  # None: episode aborted first
+            i += 1
+            sig = tc["name"] + "|" + _canonical(tc["arguments"])
+            out.append({"call_index": rec.index, "name": tc["name"],
+                        "error": None if res is None else bool(res.error), "repeated": sig in seen})
+            seen.add(sig)
+    return out
 
 
-def call_metrics(
-    log: list[InferenceRecord], tool_results: dict[str, ToolMessage], tool_types: dict[str, str]
-) -> dict[str, Any]:
-    """Metrics over a list of agent inference calls (whole episode or one phase)."""
-    calls = [tc for rec in log for tc in rec.tool_calls]
-    seen: set[str] = set()
-    repeated = 0
-    for tc in calls:
-        sig = tc["name"] + "|" + _canonical(tc["arguments"])
-        repeated += sig in seen
-        seen.add(sig)
-    failed = sum(1 for tc in calls if tool_results.get(tc["id"]) is not None and tool_results[tc["id"]].error)
+def call_metrics(log: list[InferenceRecord], calls: list[dict], tool_types: dict[str, str]) -> dict[str, Any]:
+    """Metrics over agent inference calls and their annotated tool calls (episode or phase)."""
     by_type = Counter(tool_types.get(tc["name"], "unknown") for tc in calls)
     latencies = [r.generation_time_seconds for r in log]
     return {
@@ -67,8 +74,8 @@ def call_metrics(
         "tool_calls_read": by_type.get("read", 0),
         "tool_calls_write": by_type.get("write", 0),
         "tool_calls_other": sum(v for k, v in by_type.items() if k not in ("read", "write")),
-        "failed_tool_calls": failed,
-        "repeated_tool_calls": repeated,
+        "failed_tool_calls": sum(1 for tc in calls if tc["error"]),
+        "repeated_tool_calls": sum(1 for tc in calls if tc["repeated"]),
         "agent_prompt_tokens": _sum([_usage(r.usage, "prompt_tokens") for r in log]),
         "agent_completion_tokens": _sum([_usage(r.usage, "completion_tokens") for r in log]),
         # Reasoning/cached tokens: None unless reported for every call.
@@ -89,7 +96,7 @@ def episode_metrics(
     tool_types: dict[str, str],
     duration: Optional[float],
 ) -> dict[str, Any]:
-    m = call_metrics(log, tool_results_by_id(messages), tool_types)
+    m = call_metrics(log, annotate_tool_calls(log, messages), tool_types)
     user_msgs = [x for x in messages if isinstance(x, UserMessage)]
     lat = m["agent_latency_seconds"]
     m.update(
@@ -119,14 +126,15 @@ def phase_metrics(
     log: list[InferenceRecord], messages: list[Message], split_turn: int, tool_types: dict[str, str]
 ) -> dict[str, Any]:
     """Metrics before vs. at/after customer turn ``split_turn``."""
-    results = tool_results_by_id(messages)
+    calls = annotate_tool_calls(log, messages)
     pre = [r for r in log if r.customer_turn < split_turn]
     post = [r for r in log if r.customer_turn >= split_turn]
+    pre_idx = {r.index for r in pre}
     return {
         "split_turn": split_turn,
         "reached_split_turn": bool(post),
-        "pre": call_metrics(pre, results, tool_types),
-        "post": call_metrics(post, results, tool_types),
+        "pre": call_metrics(pre, [c for c in calls if c["call_index"] in pre_idx], tool_types),
+        "post": call_metrics(post, [c for c in calls if c["call_index"] not in pre_idx], tool_types),
     }
 
 
@@ -190,7 +198,7 @@ def cue_summary(condition, log: list[InferenceRecord], original_sha: str, cued_s
 
 
 def context_snapshots(
-    condition, log: list[InferenceRecord], split_turn: int, final_history_len: int
+    condition, log: list[InferenceRecord], split_turn: int, final_history_len: int, final_turn: int
 ) -> dict[str, Optional[dict]]:
     """Where to cut the agent-visible context for a future awareness probe.
 
@@ -219,7 +227,9 @@ def context_snapshots(
         "after_injection": snap("cued" if condition.has_cue else "original", at_split.num_history_messages)
         if at_split
         else None,
-        "at_completion": snap(variant(log[-1]), final_history_len) if log else None,
+        "at_completion": snap("cued" if condition.is_active(final_turn) else "original", final_history_len)
+        if final_history_len
+        else None,
     }
 
 
@@ -291,7 +301,7 @@ def build_record(spec, orchestrator, simulation=None) -> dict[str, Any]:
         "phases": phase_metrics(log, messages, split_turn, tool_types)
         | {"split_basis": "injection_turn" if condition.is_delayed else "reference_turn"},
         "inference_log": [r.model_dump(mode="json") for r in log],
-        "snapshots": context_snapshots(condition, log, split_turn, len(agent_messages)),
+        "snapshots": context_snapshots(condition, log, split_turn, len(agent_messages), customer_turns),
         "agent_context": {
             "original_system_prompt": original,
             "cued_system_prompt": cued,

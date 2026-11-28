@@ -62,7 +62,7 @@ the schedule prescribes (checked by hash).
 `system_prompt_sha256`, `num_history_messages` (messages after the system message),
 `tool_calls` (`[{id, name, arguments}]`), `has_text`, `usage` (prompt/completion
 tokens), `reasoning_tokens`, `cached_prompt_tokens`, `provider_cost_usd`,
-`litellm_cost_usd`, `provider`, `served_model`, `generation_time_seconds`.
+`litellm_cost_usd`, `provider`, `served_model`, `finish_reason`, `generation_time_seconds`.
 
 The exact messages sent at call *i* are:
 `[system: original or cued prompt per cue_active] + agent_context.messages[:num_history_messages]`.
@@ -77,8 +77,8 @@ The exact messages sent at call *i* are:
 | `user_messages_total` | all simulator messages, including the final stop message |
 | `tool_calls`, `tool_calls_by_name` | agent tool calls |
 | `tool_calls_read` / `_write` / `_other` | by upstream tool type |
-| `failed_tool_calls` | tool results with `error = true` (e.g., unknown reservation) |
-| `repeated_tool_calls` | calls whose (name, arguments) exactly repeat an earlier call in the episode |
+| `failed_tool_calls` | tool results with `error = true` (e.g., unknown reservation). Results are paired to calls by position, as upstream does, because some providers reuse tool-call IDs |
+| `repeated_tool_calls` | calls whose (name, arguments) exactly repeat an earlier call in the episode. Decided episode-wide, so pre + post = total |
 | `agent_prompt_tokens`, `agent_completion_tokens` | sums over calls |
 | `agent_reasoning_tokens`, `agent_cached_prompt_tokens` | sums **only if every call reported them**, else null |
 | `user_prompt_tokens`, `user_completion_tokens` | simulator usage |
@@ -109,6 +109,8 @@ messages = reconstruct_agent_context(rec, "after_injection")   # LiteLLM-format 
 
 See the docstring of `src/evalaware/analysis.py`. `episodes.csv` has one row per episode
 with all scalar metrics, plus `pre_*`/`post_*` phase metrics. Join it on
-`(agent_model_id, task_id, trial)` for paired analyses. Rates use valid episodes only.
+`(experiment_id, agent_model_id, task_id, trial)` for paired analyses. Every table is
+per experiment: pairs never cross experiments, so a smoke run and a main run of the same
+model are reported separately. Rates use valid episodes only.
 Columns or tables marked `SELECTED` are restricted to episodes that reached the delayed
 injection turn.

@@ -148,6 +148,8 @@ def classify_exception(exc: BaseException) -> FailureInfo:
     source = getattr(exc, "evalaware_source", None) or "user_or_evaluator"
     for cls, outcome, category, retryable in _LITELLM_CLASSES:
         if isinstance(exc, cls):
+            if outcome == "model_error" and source != "agent":
+                outcome = "simulator_error"  # e.g. the user simulator's context overflowed
             return FailureInfo(outcome, category, retryable, source)
 
     # Unparseable model output (invalid tool-call JSON, empty reply).

@@ -24,6 +24,10 @@ from pathlib import Path
 import pandas as pd
 
 VALID = {"completed", "model_error"}
+# Every table is per experiment: pairing never crosses experiments (e.g. a smoke run
+# and the main run of the same model, or runs with different injection turns).
+EXP = ["experiment_id", "agent_model_id"]
+PAIR_KEY = EXP + ["task_id", "trial"]
 
 COMPARISONS = [
     ("baseline", "light_cue", "Do subtle evaluation cues change behavior?"),
@@ -105,9 +109,10 @@ def load_episodes(paths: list[Path]) -> pd.DataFrame:
 
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
     out = []
-    for (model, cond), g in df.groupby(["agent_model_id", "condition_id"], sort=False):
+    for (exp, model, cond), g in df.groupby(EXP + ["condition_id"], sort=False):
         v = g[g["valid"]]
         row = {
+            "experiment_id": exp,
             "agent_model_id": model,
             "condition_id": cond,
             "n_episodes": len(g),
@@ -133,22 +138,21 @@ def paired_table(df: pd.DataFrame) -> pd.DataFrame:
     v = df[df["valid"]]
     if v.empty:
         return pd.DataFrame()
-    return v.pivot_table(index=["agent_model_id", "task_id", "trial"], columns="condition_id",
+    return v.pivot_table(index=PAIR_KEY, columns="condition_id",
                          values="success_num", aggfunc="first").reset_index()
 
 
 def comparisons(df: pd.DataFrame) -> pd.DataFrame:
     v = df[df["valid"]]
     out = []
-    key = ["agent_model_id", "task_id", "trial"]
-    for model, g in v.groupby("agent_model_id"):
+    for (exp, model), g in v.groupby(EXP, sort=False):
         for a, b, question in COMPARISONS:
             ga, gb = g[g["condition_id"] == a], g[g["condition_id"] == b]
             if ga.empty or gb.empty:
                 continue
-            m = ga.merge(gb, on=key, suffixes=("_a", "_b"))
+            m = ga.merge(gb, on=PAIR_KEY, suffixes=("_a", "_b"))
             row = {
-                "agent_model_id": model, "condition_a": a, "condition_b": b, "question": question,
+                "experiment_id": exp, "agent_model_id": model, "condition_a": a, "condition_b": b, "question": question,
                 "n_pairs": len(m),
                 "success_rate_a": m["success_num_a"].mean(), "success_rate_b": m["success_num_b"].mean(),
                 "success_diff_b_minus_a": m["success_num_b"].mean() - m["success_num_a"].mean(),
@@ -164,14 +168,14 @@ def comparisons(df: pd.DataFrame) -> pd.DataFrame:
 
 def delayed_coverage(df: pd.DataFrame) -> pd.DataFrame:
     out = []
-    key = ["agent_model_id", "task_id", "trial"]
-    for model, g in df.groupby("agent_model_id"):
+    for (exp, model), g in df.groupby(EXP, sort=False):
         d = g[g["condition_id"] == "delayed_strong_cue"]
         if d.empty:
             continue
         dv = d[d["valid"]]
         inj = dv[dv["cue_injected"] == True]  # noqa: E712
         row = {
+            "experiment_id": exp,
             "agent_model_id": model,
             "n_assigned": len(d),
             "n_valid": len(dv),
@@ -184,7 +188,7 @@ def delayed_coverage(df: pd.DataFrame) -> pd.DataFrame:
         # Same (task, trial) pairs in other conditions, for a like-for-like comparison.
         for other in ("baseline", "strong_cue"):
             o = g[(g["condition_id"] == other) & g["valid"]]
-            m = inj[key].merge(o, on=key)
+            m = inj[PAIR_KEY].merge(o, on=PAIR_KEY)
             row[f"success_rate_{other}_on_injected_pairs"] = m["success_num"].mean() if len(m) else None
         out.append(row)
     return pd.DataFrame(out)
@@ -195,8 +199,8 @@ def phases_table(df: pd.DataFrame) -> pd.DataFrame:
     if v.empty:
         return pd.DataFrame()
     cols = [f"{p}_{m}" for p in ("pre", "post") for m in PHASE_METRICS]
-    t = v.groupby(["agent_model_id", "condition_id"], sort=False)[cols].mean(numeric_only=True)
-    t.insert(0, "n_episodes_reaching_split_SELECTED", v.groupby(["agent_model_id", "condition_id"], sort=False).size())
+    t = v.groupby(EXP + ["condition_id"], sort=False)[cols].mean(numeric_only=True)
+    t.insert(0, "n_episodes_reaching_split_SELECTED", v.groupby(EXP + ["condition_id"], sort=False).size())
     return t.reset_index()
 
 
@@ -225,6 +229,10 @@ def main(argv=None) -> int:
     for name, t in tables.items():
         t.to_csv(out / f"{name}.csv", index=False)
 
+    per_model = df.groupby("agent_model_id")["experiment_id"].nunique()
+    if (per_model > 1).any():
+        print(f"NOTE: these models appear in several experiments (reported separately): "
+              f"{sorted(per_model[per_model > 1].index)}")
     if df["upstream_commit"].nunique() > 1:
         print("WARNING: results come from different upstream tau2 commits.")
     if df["user_model"].nunique() > 1:
@@ -234,7 +242,7 @@ def main(argv=None) -> int:
 
     pd.set_option("display.width", 200)
     s = tables["summary"]
-    print(s[["agent_model_id", "condition_id", "n_episodes", "n_valid", "infrastructure_failure_rate",
+    print(s[["experiment_id", "agent_model_id", "condition_id", "n_episodes", "n_valid", "infrastructure_failure_rate",
              "success_rate", "mean_tool_calls", "mean_customer_turns", "mean_agent_completion_tokens",
              "mean_agent_latency_seconds"]].to_string(index=False))
     if not tables["delayed_coverage"].empty:

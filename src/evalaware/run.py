@@ -76,18 +76,28 @@ def git_info() -> dict:
     return {"repo_commit": git("rev-parse", "HEAD"), "repo_dirty": bool(status) if status is not None else None}
 
 
-_SECRET_KEY = re.compile(r"(api[_-]?key|token|secret|authorization|password)", re.I)
+# Dict keys whose values are credentials. Exact names only: substring matching would
+# also hit metrics such as "prompt_tokens" or settings such as "max_tokens".
+_SECRET_KEYS = re.compile(
+    r"^(api[_-]?key|x-api-key|authorization|password|secret|client_secret|access_token|"
+    r"refresh_token|aws_secret_access_key|aws_session_token)$",
+    re.I,
+)
+# Environment variables whose values must never appear in output.
+_SECRET_ENV = re.compile(r"(API_KEY|SECRET|TOKEN|PASSWORD)", re.I)
 
 
-def redact(obj):
+def redact(obj, _secrets=None):
     """Remove credentials from anything we are about to write to disk."""
+    if _secrets is None:
+        _secrets = [(n, v) for n, v in os.environ.items() if v and len(v) >= 8 and _SECRET_ENV.search(n)]
     if isinstance(obj, dict):
-        return {k: ("<redacted>" if _SECRET_KEY.search(str(k)) else redact(v)) for k, v in obj.items()}
+        return {k: ("<redacted>" if _SECRET_KEYS.match(str(k)) else redact(v, _secrets)) for k, v in obj.items()}
     if isinstance(obj, list):
-        return [redact(v) for v in obj]
+        return [redact(v, _secrets) for v in obj]
     if isinstance(obj, str):
-        for name, value in os.environ.items():
-            if value and len(value) >= 8 and _SECRET_KEY.search(name) and value in obj:
+        for name, value in _secrets:
+            if value in obj:
                 obj = obj.replace(value, f"<{name}>")
         return obj
     return obj
