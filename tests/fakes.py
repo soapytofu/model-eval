@@ -121,3 +121,26 @@ FIVE_TURN_CALL_TURNS = [1, 1, 2, 3, 3, 3, 4, 5]
 
 TWO_TURN_AGENT = [say("Hello, how can I help?"), say("Done.")]
 TWO_TURN_USER = ["Hi.", "Never mind.", "###STOP###"]
+
+
+class CyclingLLM(ScriptedLLM):
+    """Replays the same scripts for every episode (use with concurrency 1).
+
+    ``fail_first`` may hold exceptions to raise on the first agent calls.
+    """
+
+    def __init__(self, agent_script, user_script, fail_first=(), **kw):
+        super().__init__(agent_script, user_script, **kw)
+        self._agent0, self._user0 = list(agent_script), list(user_script)
+        self.fail_first = list(fail_first)
+        self.episodes_started = 0
+
+    def __call__(self, model, messages, tools=None, call_name=None, **kwargs):
+        if call_name == "user_simulator_response" and not self.user_script:
+            self.user_script = list(self._user0)
+        if call_name == "user_simulator_response" and self.user_script == self._user0:
+            self.episodes_started += 1
+            self.agent_script = list(self._agent0)
+        if call_name == "agent_response" and self.fail_first:
+            raise self.fail_first.pop(0)
+        return super().__call__(model, messages, tools=tools, call_name=call_name, **kwargs)
