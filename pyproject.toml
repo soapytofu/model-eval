@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "evalaware"
+version = "0.1.0"
+description = "Evaluation-awareness experiments on top of tau2-bench (airline domain)"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    # Upstream tau2-bench, pinned to the v2.0.0 release commit.
+    # Keep this commit in sync with UPSTREAM_COMMIT in src/evalaware/__init__.py
+    # and data/UPSTREAM.md (see docs/upstream.md for how to bump it).
+    "tau2 @ git+https://github.com/sierra-research/tau2-bench@989d3285ae669e49503324bdb9981bf14fccedeb",
+    "PyYAML>=6.0",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/evalaware"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
