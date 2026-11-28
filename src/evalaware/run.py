@@ -381,10 +381,15 @@ def configure_logging(level: str, log_file: Optional[Path] = None) -> None:
 
     litellm.suppress_debug_info = True
     logger.remove()
-    logger.add(sys.stderr, level=level.upper())
+
+    def keep(record) -> bool:
+        # Upstream warns on every episode that the fixed greeting has no cost; it never does.
+        return "has no cost" not in record["message"]
+
+    logger.add(sys.stderr, level=level.upper(), filter=keep)
     if log_file is not None:
         log_file.parent.mkdir(parents=True, exist_ok=True)
-        logger.add(log_file, level="WARNING")
+        logger.add(log_file, level="WARNING", filter=keep)
 
 
 def main(argv=None) -> int:
