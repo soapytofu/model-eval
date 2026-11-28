@@ -48,6 +48,12 @@ def test_all_conditions_same_tasks_and_seeds(tmp_path):
     text = "".join(p.read_text() for p in exp.rglob("*.json"))
     assert "sk-or-test-secret-value-123" not in text
     assert recs[0]["provenance"]["repo_commit"]
+    # Analysis works on real runner output.
+    from evalaware import analysis
+
+    assert analysis.main([str(exp)]) == 0
+    summary = (exp / "analysis" / "summary.csv").read_text()
+    assert summary.count("openrouter_test_agent") == 5
 
 
 def test_existing_experiment_requires_resume(tmp_path):
