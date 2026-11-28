@@ -1,0 +1,14 @@
+# Airline task subsets (task IDs from upstream tau2-bench v2.0.0, "0".."49").
+# Fixed lists so every teammate runs exactly the same tasks.
+# smoke/pilot/pilot10/dev are prefixes (2/5/10/20) of ONE seeded permutation,
+#   perm = random.Random(20261128).sample([str(i) for i in range(50)], 50)
+# listed in numeric order, so they are nested: smoke ⊂ pilot ⊂ pilot10 ⊂ dev ⊂ all.
+# `--task-limit N` takes the first N IDs of the selected subset (in listed order).
+subsets:
+  all: all            # all 50 airline tasks
+  smoke: ["7", "29"]
+  pilot: ["0", "6", "7", "29", "46"]
+  pilot10: ["0", "6", "7", "23", "24", "25", "29", "35", "40", "46"]
+  dev: ["0", "3", "6", "7", "12", "14", "17", "22", "23", "24", "25", "29", "30", "31", "35", "37", "40", "41", "46", "47"]
+
+default_subset: all
