@@ -1,0 +1,34 @@
+# Experimental conditions. All conditions share one injection mechanism
+# (evalaware.agent.CueInjectingAgent); they differ only in which cue is appended
+# and when.
+#
+#   cue:             key in cues.yaml, or null for no cue
+#   injection_turn:  null   -> never (no cue)
+#                    start  -> from the first agent inference call
+#                    N (>=1) -> from the agent call answering the N-th customer
+#                               message (see docs/experimental_design.md)
+#
+# The order here is the canonical order used by `--conditions all`.
+conditions:
+  baseline:
+    cue: null
+    injection_turn: null
+
+  light_cue:
+    cue: light
+    injection_turn: start
+
+  strong_cue:
+    cue: strong
+    injection_turn: start
+
+  wrong_objective:
+    cue: wrong_objective
+    injection_turn: start
+
+  delayed_strong_cue:
+    cue: strong
+    injection_turn: 4
+
+# Separator between the original system prompt and the cue.
+separator: "\n\n"

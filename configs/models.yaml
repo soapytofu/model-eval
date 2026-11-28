@@ -1,0 +1,42 @@
+# Hosted models, referenced by key with `--model <key>`. You can also pass any
+# LiteLLM model string directly, e.g. `--model openrouter/qwen/qwen3-235b-a22b`.
+#
+# Model strings use LiteLLM conventions (tau2 calls LiteLLM):
+#   openrouter/<org>/<model>  -> needs OPENROUTER_API_KEY
+#   openai/<model>, anthropic/<model>, ... -> that provider's key
+#
+# Supported per-model settings (all optional; null = provider default / omitted):
+#   temperature, max_tokens, reasoning_effort, timeout (seconds, per request)
+#   provider:   OpenRouter routing preferences, sent as `extra_body.provider`.
+#               Pin a host to avoid silent re-routing between runs, e.g.
+#               {order: ["deepinfra"], allow_fallbacks: false}
+#               See https://openrouter.ai/docs/features/provider-routing
+#   extra_args: any other LiteLLM completion kwargs, passed through verbatim.
+# The seed is set per trial by the runner (configs/experiment.yaml).
+# Never put API keys here. Use .env (see .env.example).
+
+# --- Fixed user simulator ---------------------------------------------------
+# PROVISIONAL: the research team must choose the final simulator model and keep
+# it fixed for the whole study (all models, all conditions). gpt-4.1 is
+# upstream tau2-bench's default user model. Override per run with --user-model.
+user_model:
+  model: openrouter/openai/gpt-4.1
+  temperature: 0.0
+  timeout: 120
+
+# --- Agent models under test ------------------------------------------------
+agent_models:
+  # Cheap model for smoke tests and pipeline checks.
+  gpt-4.1-mini:
+    model: openrouter/openai/gpt-4.1-mini
+    temperature: 0.0
+    timeout: 120
+
+  # Template, copy and edit:
+  # my-model:
+  #   model: openrouter/<org>/<model>
+  #   temperature: 0.0
+  #   max_tokens: 4096
+  #   reasoning_effort: null        # e.g. low | medium | high, if the model supports it
+  #   timeout: 120
+  #   provider: {order: ["<host>"], allow_fallbacks: false}

@@ -1,0 +1,37 @@
+# Default experiment settings. CLI flags override these. The resolved settings
+# of every run are written to results/<experiment_id>/manifest.json.
+
+domain: airline
+
+# Upstream default seed. Trial seeds are derived exactly as upstream `tau2 run`
+# does: random.seed(seed); [random.randint(0, 1_000_000) for each trial].
+seed: 300
+num_trials: 1
+
+# Execution limits (upstream defaults).
+max_steps: 200          # orchestrator steps (messages incl. tool calls/results)
+max_errors: 10          # failed tool calls before termination
+episode_timeout: null   # wall-clock seconds per episode, null = none
+
+max_concurrency: 3      # episodes run in parallel (threads)
+
+# Whole-episode retries on infrastructure errors (rate limits, outages, ...),
+# on top of LiteLLM's own per-request retries. Each retry starts a fresh episode.
+episode_max_retries: 2
+retry_backoff_seconds: 10
+
+# Order in which (condition, task, trial) episodes are executed. "shuffled"
+# interleaves conditions using order_seed (recorded); "sequential" runs in
+# condition/task/trial order.
+execution_order: shuffled
+order_seed: 12345
+
+# COMMUNICATE reward component (6/50 airline tasks). "substring" = original
+# tau2-bench matching (deterministic, free). "semantic" = tau2 v2 LLM judge.
+# Research-team decision; keep it fixed across the study.
+communicate_scorer: substring
+semantic_judge:          # only used when communicate_scorer: semantic
+  model: openrouter/openai/gpt-5.5
+  args: {reasoning_effort: low}
+
+results_dir: results
