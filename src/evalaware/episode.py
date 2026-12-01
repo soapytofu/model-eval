@@ -42,7 +42,7 @@ class EpisodeSettings:
     episode_timeout: Optional[float] = None
     communicate_scorer: str = "substring"
     semantic_judge: dict = field(default_factory=dict)
-    reference_turn: int = 4  # pre/post split for conditions without delayed injection
+    reference_turn: int = 3  # pre/post split for conditions without delayed injection
     request_max_retries: int = 3  # LiteLLM retries per API call (upstream default: 3)
 
 

@@ -193,6 +193,9 @@ model, from different teammates), or a parent directory. It writes success rates
 model and condition, the seven planned comparisons (A–B, A–C, B–C, C–D, A–D, C–E, A–E)
 on paired episodes, delayed-cue coverage (all assigned vs. injected-only, labeled
 `SELECTED`), and pre/post-turn-3 behavior.
+Runs recorded with a different reference turn can be re-split from their stored
+inference logs with `--split-turn N` (e.g. `--split-turn 3` for runs made before the
+delayed cue moved from turn 4 to turn 3).
 
 ### Evaluation-awareness analysis
 

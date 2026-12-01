@@ -138,6 +138,25 @@ def phase_metrics(
     }
 
 
+
+def recompute_phases(rec: dict, split_turn: int, tool_types: dict[str, str]) -> dict[str, Any]:
+    """Phase metrics of a stored episode record at another split turn.
+
+    Uses the record's inference log and tool results, so it gives exactly what
+    ``build_record`` would have stored with that split turn.
+    """
+    log = [InferenceRecord.model_validate(r) for r in rec.get("inference_log") or []]
+    messages = (rec.get("simulation") or {}).get("messages") or rec.get("partial_trajectory") or []
+    tool_results = [ToolMessage.model_validate(m) for m in messages if m.get("role") == "tool"]
+    return phase_metrics(log, tool_results, split_turn, tool_types)
+
+
+def domain_tool_types(domain: str) -> dict[str, str]:
+    from tau2.registry import registry
+
+    env = registry.get_env_constructor(domain)()
+    return {k: v.value for k, v in get_tool_types(env.tools).items()}
+
 # ---------------------------------------------------------------------------
 # Reward
 # ---------------------------------------------------------------------------

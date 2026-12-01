@@ -182,7 +182,7 @@ def build_manifest(args) -> dict:
             "episode_timeout": opt("episode_timeout"),
             "communicate_scorer": opt("communicate_scorer"),
             "semantic_judge": defaults.get("semantic_judge") or {},
-            "reference_turn": max(delayed_turns) if delayed_turns else 4,
+            "reference_turn": max(delayed_turns) if delayed_turns else 3,
             "request_max_retries": int(opt("request_max_retries")),
         },
         "execution": {

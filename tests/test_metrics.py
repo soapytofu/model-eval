@@ -8,7 +8,8 @@ from tau2.runner.helpers import get_tasks
 
 from evalaware.config import ModelSpec, load_conditions
 from evalaware.episode import EpisodeSettings, EpisodeSpec, run_episode_once
-from evalaware.metrics import SNAPSHOT_NAMES, build_record, reconstruct_agent_context
+from evalaware.analysis import resplit
+from evalaware.metrics import SNAPSHOT_NAMES, build_record, domain_tool_types, reconstruct_agent_context, recompute_phases
 
 from fakes import FIVE_TURN_AGENT, FIVE_TURN_USER, TWO_TURN_AGENT, TWO_TURN_USER, ScriptedLLM, patched_llm
 
@@ -21,7 +22,7 @@ RAW = {"model": "org/served-model", "provider": "HostA",
 
 def record(cid, agent=FIVE_TURN_AGENT, user=FIVE_TURN_USER, raw=None):
     spec = EpisodeSpec("test", ModelSpec("a", "fake/a", {}), ModelSpec("user", "fake/u", {}),
-                       CONDITIONS[cid], "0", 0, 7, EpisodeSettings())
+                       CONDITIONS[cid], "0", 0, 7, EpisodeSettings(reference_turn=4))
     with patched_llm(ScriptedLLM(agent, user, agent_raw=raw)):
         orch, sim = run_episode_once(spec, TASK0)
     return build_record(spec, orch, sim)
@@ -132,3 +133,16 @@ def test_snapshots_reconstruct_exact_agent_context(delayed):
     # snapshot at injection == what the agent was actually sent at that call
     log = delayed["inference_log"]
     assert s["after_injection"]["num_history_messages"] == log[6]["num_history_messages"]
+
+
+def test_recompute_phases_matches_build_and_resplits(delayed, baseline):
+    tt = domain_tool_types("airline")
+    stored = {k: v for k, v in delayed["phases"].items() if k != "split_basis"}
+    assert json.loads(json.dumps(recompute_phases(delayed, 4, tt))) == stored
+    p3 = recompute_phases(baseline, 3, tt)
+    assert p3["split_turn"] == 3
+    assert p3["pre"]["agent_inference_calls"] < baseline["phases"]["pre"]["agent_inference_calls"]
+    assert p3["pre"]["agent_inference_calls"] + p3["post"]["agent_inference_calls"] == \
+        baseline["metrics"]["agent_inference_calls"]
+    assert resplit(baseline, 3, tt)["phases"]["split_basis"] == "reference_turn_recomputed"
+    assert resplit(delayed, 3, tt) is delayed  # delayed conditions keep their injection turn
