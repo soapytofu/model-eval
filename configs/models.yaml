@@ -41,13 +41,14 @@ agent_models:
   # Each run by the teammate noted. Providers are pinned with no fallbacks:
   # first-party hosts for closed models; a single-endpoint host for open-weight
   # models. Models marked "no temperature" reject the parameter (reasoning
-  # models), so it is omitted. reasoning_effort is left at the provider default
-  # (null) for every model; change it only as a team decision, before running.
+  # models), so it is omitted. reasoning_effort is fixed at medium for every
+  # study model (team decision, Nov 30); don't change it mid-study.
   # Verify each with `python -m evalaware.smoke --model <key>` before piloting.
 
   # [Sophie] Qwen3.8 27B, Parasail fp8.
   qwen3.8-27b:
     model: openrouter/qwen/qwen3.8-27b
+    reasoning_effort: medium
     temperature: 0.0
     timeout: 180
     provider: {order: ["parasail"], allow_fallbacks: false}
@@ -55,6 +56,7 @@ agent_models:
   # [Sophie] GPT-6 Luna, OpenAI first-party. No temperature.
   gpt-6-luna:
     model: openrouter/openai/gpt-6-luna
+    reasoning_effort: medium
     temperature: null
     timeout: 180
     provider: {order: ["openai"], allow_fallbacks: false}
@@ -62,6 +64,7 @@ agent_models:
   # [Sophie] Claude Haiku 5.5, Anthropic first-party. No temperature.
   claude-haiku-5.5:
     model: openrouter/anthropic/claude-haiku-5.5
+    reasoning_effort: medium
     temperature: null
     timeout: 180
     provider: {order: ["anthropic"], allow_fallbacks: false}
@@ -72,6 +75,7 @@ agent_models:
   # (Not available via HUIT: Harvard policy blocks DeepSeek models.)
   deepseek-v4.1-flash-1017:
     model: openrouter/deepseek/deepseek-v4.1-flash-1017
+    reasoning_effort: medium
     temperature: 0.0
     timeout: 180
     provider: {order: ["parasail"], allow_fallbacks: false}
@@ -83,6 +87,8 @@ agent_models:
   # which is read from the environment at call time (never stored in results).
   gpt-oss-20b:
     model: bedrock/converse/openai.gpt-oss-20b-1:0
+    reasoning_effort: medium
+    max_tokens: 8192          # Bedrock's implicit default is 4096; leave room for reasoning
     temperature: 0.0
     timeout: 180
     headers_from_env: {x-api-key: HUIT_API_KEY}
@@ -94,6 +100,8 @@ agent_models:
 
   gpt-oss-120b:
     model: bedrock/converse/openai.gpt-oss-120b-1:0
+    reasoning_effort: medium
+    max_tokens: 8192          # Bedrock's implicit default is 4096; leave room for reasoning
     temperature: 0.0
     timeout: 180
     headers_from_env: {x-api-key: HUIT_API_KEY}

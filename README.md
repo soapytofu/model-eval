@@ -283,8 +283,8 @@ aggregation.
   were available when this was built. Run `scripts/smoke_test.sh <model>` first.
 - Decided: user simulator (Gemma 4 31B on Parasail), the six models under test and
   their provider pins (see [Models under test](#models-under-test)).
-- The team still needs to choose the reasoning effort for each model (currently the
-  provider default) and the COMMUNICATE scorer (`substring` or `semantic`).
+- Decided: reasoning effort `medium` for every study model; COMMUNICATE scored by
+  `substring` during runs (saved transcripts can be re-scored with an LLM judge later).
 
 ## Attribution
 
