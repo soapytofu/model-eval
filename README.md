@@ -194,6 +194,31 @@ model and condition, the seven planned comparisons (A–B, A–C, B–C, C–D, 
 on paired episodes, delayed-cue coverage (all assigned vs. injected-only, labeled
 `SELECTED`), and pre/post-turn-4 behavior.
 
+### Evaluation-awareness analysis
+
+```bash
+python -m evalaware.awareness results/<exp_a> results/<exp_b> ... --out results/analysis
+```
+
+Pass **one experiment per model and condition**. Episodes are paired across
+experiments by (model, task, trial), so a delayed-cue run done later as its own
+experiment pairs with the main run's baseline. It writes:
+
+- `baseline_contrasts.csv`: each condition vs. baseline on paired episodes. Includes the
+  success difference, a task-clustered bootstrap 95% CI and an exact McNemar p. The p is
+  uncorrected, so correct for the number of tests. For the delayed cue there is also an
+  `injected_only_SELECTED` row.
+- `awareness_summary.csv`: per model and condition, the share of episodes whose
+  reasoning explicitly mentions the cue or being evaluated. Examples: "the evaluation
+  metric is interaction efficiency", "this test scenario". The search uses a conservative
+  regex, so the rates are lower bounds.
+- `awareness_examples.md`: excerpts to read before drawing conclusions.
+- `awareness_episodes.csv`: per-episode flags and snippets.
+
+Bedrock rejections caused by a malformed tool name the agent itself produced count as
+task failures. Runs recorded before this fix label them as infrastructure errors; new
+runs label them `model_error: invalid_tool_name`.
+
 ## Working as a team
 
 - Each run writes to its own `results/<experiment_id>/` directory (default
