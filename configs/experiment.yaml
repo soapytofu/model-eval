@@ -15,10 +15,28 @@ episode_timeout: null   # wall-clock seconds per episode, null = none
 
 max_concurrency: 3      # episodes run in parallel (threads)
 
-# Whole-episode retries on infrastructure errors (rate limits, outages, ...),
-# on top of LiteLLM's own per-request retries. Each retry starts a fresh episode.
-episode_max_retries: 2
-retry_backoff_seconds: 10
+# --- Retries and failure handling ---------------------------------------------
+# Only infrastructure errors (rate limits, timeouts, outages, 5xx) are retried.
+# Agent output errors (invalid tool-call JSON, ...) are results and never retried.
+#
+# 1. Per request: LiteLLM retries a failed API call this many times.
+request_max_retries: 5
+# 2. Per episode: if a call still fails, the whole episode restarts from scratch
+#    (fresh env/DB) up to this many times, with exponential backoff + jitter:
+#    ~15s, 30s, 60s, 120s (capped at retry_backoff_max_seconds).
+episode_max_retries: 4
+retry_backoff_seconds: 15
+retry_backoff_max_seconds: 300
+# 3. Run-wide circuit breaker: after this many consecutive infrastructure errors
+#    (across all episodes), all workers pause for the cooldown (0 = off).
+#    Authentication / permission / model-not-found errors abort the run instead;
+#    unstarted episodes stay pending for --resume.
+circuit_breaker_failures: 5
+circuit_breaker_cooldown_seconds: 120
+# 4. End of run: re-run episodes that still ended in a retryable infrastructure
+#    error, after a cool-down, up to this many passes (0 = off).
+auto_retry_passes: 2
+retry_pass_cooldown_seconds: 60
 
 # Order in which (condition, task, trial) episodes are executed. "shuffled"
 # interleaves conditions using order_seed (recorded); "sequential" runs in

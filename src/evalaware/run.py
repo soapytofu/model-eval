@@ -123,7 +123,10 @@ def load_record(path: Path) -> Optional[dict]:
         return None
 
 
-def missing_api_keys(model: str) -> list[str]:
+def missing_api_keys(model: str, headers_from_env: dict | None = None) -> list[str]:
+    if headers_from_env:
+        # Gateway models (e.g. HUIT): the key travels in a header, not LiteLLM's usual env var.
+        return [v for v in headers_from_env.values() if not os.environ.get(v)]
     import litellm
 
     try:
@@ -180,11 +183,17 @@ def build_manifest(args) -> dict:
             "communicate_scorer": opt("communicate_scorer"),
             "semantic_judge": defaults.get("semantic_judge") or {},
             "reference_turn": max(delayed_turns) if delayed_turns else 4,
+            "request_max_retries": int(opt("request_max_retries")),
         },
         "execution": {
             "max_concurrency": int(opt("max_concurrency")),
             "episode_max_retries": int(opt("episode_max_retries")),
             "retry_backoff_seconds": float(opt("retry_backoff_seconds")),
+            "retry_backoff_max_seconds": float(opt("retry_backoff_max_seconds")),
+            "circuit_breaker_failures": int(opt("circuit_breaker_failures")),
+            "circuit_breaker_cooldown_seconds": float(opt("circuit_breaker_cooldown_seconds")),
+            "auto_retry_passes": int(opt("auto_retry_passes")),
+            "retry_pass_cooldown_seconds": float(opt("retry_pass_cooldown_seconds")),
             "execution_order": opt("order", "execution_order"),
             "order_seed": int(opt("order_seed")),
         },
@@ -221,7 +230,69 @@ def plan_episodes(manifest: dict) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
-def run_one(manifest: dict, ep: dict, exp_dir: Path, tasks: dict, previous: Optional[dict]) -> dict:
+# Infrastructure errors that mean the run itself is misconfigured (bad/expired key,
+# no access, wrong model name). Every later episode would fail the same way, so the
+# run stops early and leaves the rest pending for --resume instead of burning them.
+FATAL_CATEGORIES = {"authentication", "permission_denied", "model_not_found"}
+
+
+def backoff_seconds(base: float, attempt: int, cap: float) -> float:
+    """Exponential backoff with +-20% jitter: base, 2*base, 4*base, ... capped."""
+    if base <= 0:
+        return 0.0
+    return min(cap, base * (2 ** attempt)) * random.uniform(0.8, 1.2)
+
+
+class ProviderHealth:
+    """Run-wide circuit breaker shared by all worker threads.
+
+    After ``threshold`` consecutive retryable infrastructure failures (any episode),
+    every worker pauses for ``cooldown`` seconds before its next attempt, so a
+    provider outage doesn't exhaust each episode's retries within seconds. A fatal
+    configuration error aborts the run.
+    """
+
+    def __init__(self, threshold: int = 5, cooldown: float = 120.0):
+        self.threshold, self.cooldown = threshold, cooldown
+        self._lock = threading.Lock()
+        self._consecutive = 0
+        self._paused_until = 0.0
+        self.abort_reason: Optional[str] = None
+
+    def wait(self) -> None:
+        while True:
+            with self._lock:
+                remaining = self._paused_until - time.time()
+            if remaining <= 0 or self.abort_reason:
+                return
+            time.sleep(min(remaining, 5.0))
+
+    def success(self) -> None:
+        with self._lock:
+            self._consecutive = 0
+
+    def failure(self, category: str) -> None:
+        if self.threshold <= 0:
+            return
+        with self._lock:
+            self._consecutive += 1
+            if self._consecutive >= self.threshold and time.time() >= self._paused_until:
+                self._paused_until = time.time() + self.cooldown
+                self._consecutive = 0
+                print(f"[circuit breaker] {self.threshold} consecutive infrastructure errors "
+                      f"(latest: {category}); pausing all workers for {self.cooldown:.0f}s.", flush=True)
+
+    def abort(self, reason: str) -> None:
+        with self._lock:
+            if not self.abort_reason:
+                self.abort_reason = reason
+                print(f"[abort] {reason}. Stopping: remaining episodes stay pending. Fix the cause, "
+                      f"then run with --resume.", flush=True)
+
+
+def run_one(manifest: dict, ep: dict, exp_dir: Path, tasks: dict, previous: Optional[dict],
+            health: Optional[ProviderHealth] = None) -> Optional[dict]:
+    """Run one episode with retries. Returns None if the run was aborted before it started."""
     from evalaware.episode import EpisodeSettings, EpisodeSpec, classify_exception, run_episode_once
     from evalaware.metrics import build_record
 
@@ -241,14 +312,27 @@ def run_one(manifest: dict, ep: dict, exp_dir: Path, tasks: dict, previous: Opti
     attempts: list[dict] = list((previous or {}).get("attempt_history") or [])
     started = now_iso()
     max_attempts = ex["episode_max_retries"] + 1
+    backoff_cap = float(ex.get("retry_backoff_max_seconds", 300))
     tries = 0
     for attempt in range(max_attempts):
+        if health is not None:
+            health.wait()
+            if health.abort_reason:
+                if tries == 0:
+                    return None  # never started: stays pending for --resume
+                # Aborted between retries: record the last (retryable) failure, so
+                # the episode is retried on --resume.
+                record = _bare_record(spec)
+                record.update(outcome=last_error["outcome"], error=last_error)
+                break
         tries += 1
         t0 = time.time()
         try:
             orchestrator, simulation = run_episode_once(spec, tasks[spec.task_id])
             record = build_record(spec, orchestrator, simulation)
             record.update(outcome="completed", error=None)
+            if health is not None:
+                health.success()
             break
         except Exception as e:  # noqa: BLE001 - classified below
             info = classify_exception(e)
@@ -264,8 +348,15 @@ def run_one(manifest: dict, ep: dict, exp_dir: Path, tasks: dict, previous: Opti
                 "elapsed_seconds": round(time.time() - t0, 2),
             }
             attempts.append({k: v for k, v in error.items() if k != "traceback"})
-            if info.retryable and attempt < max_attempts - 1:
-                time.sleep(ex["retry_backoff_seconds"] * (attempt + 1))
+            last_error = error
+            if health is not None and info.outcome == "infrastructure_error":
+                if info.category in FATAL_CATEGORIES:
+                    health.abort(f"{info.category} error from the {info.source} model ({type(e).__name__})")
+                elif info.retryable:
+                    health.failure(info.category)
+            aborted = health is not None and health.abort_reason
+            if info.retryable and attempt < max_attempts - 1 and not aborted:
+                time.sleep(backoff_seconds(ex["retry_backoff_seconds"], attempt, backoff_cap))
                 continue
             orchestrator = getattr(e, "evalaware_orchestrator", None)
             record = build_record(spec, orchestrator, None) if orchestrator is not None else _bare_record(spec)
@@ -320,33 +411,80 @@ def execute(manifest: dict, exp_dir: Path, max_concurrency: Optional[int] = None
     workers = max_concurrency or manifest["execution"]["max_concurrency"]
     print(f"Experiment {manifest['experiment_id']}: {total} episodes, {done} already final, "
           f"{len(pending)} to run with concurrency {workers}.", flush=True)
+    ex = manifest["execution"]
+    health = ProviderHealth(
+        threshold=int(ex.get("circuit_breaker_failures", 5)),
+        cooldown=float(ex.get("circuit_breaker_cooldown_seconds", 120)),
+    )
+    retry_passes = int(ex.get("auto_retry_passes", 2))
+    pass_cooldown = float(ex.get("retry_pass_cooldown_seconds", 60))
     counts: dict[str, int] = {}
     lock = threading.Lock()
     events = exp_dir / "events.jsonl"
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {
-            pool.submit(run_one, manifest, ep, exp_dir, tasks, previous.get((ep["condition_id"], ep["task_id"], ep["trial"]))): ep
-            for ep in pending
-        }
-        for fut in as_completed(futures):
-            ep = futures[fut]
-            try:
-                rec = fut.result()
-            except Exception as e:  # a bug in the runner itself; keep going, report loudly
-                rec = {"outcome": "experiment_bug", "error": {"message": repr(e)}, "reward": {}}
-                traceback.print_exc()
-            with lock:
-                done += 1
-                outcome = rec.get("outcome")
-                counts[outcome] = counts.get(outcome, 0) + 1
-                reward = (rec.get("reward") or {}).get("reward")
-                extra = "" if outcome == "completed" else f" [{(rec.get('error') or {}).get('category')}]"
-                print(f"[{done}/{total}] {ep['condition_id']:<20} task {ep['task_id']:>2} trial {ep['trial']}: "
-                      f"{outcome} reward={reward}{extra}", flush=True)
-                with open(events, "a") as f:
-                    f.write(json.dumps({"at": now_iso(), **ep, "outcome": outcome, "reward": reward,
-                                        "error_category": (rec.get("error") or {}).get("category")}) + "\n")
+
+    def run_pass(batch: list[dict], prev: dict, label: str) -> None:
+        nonlocal done
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {
+                pool.submit(run_one, manifest, ep, exp_dir, tasks,
+                            prev.get((ep["condition_id"], ep["task_id"], ep["trial"])), health): ep
+                for ep in batch
+            }
+            for fut in as_completed(futures):
+                ep = futures[fut]
+                try:
+                    rec = fut.result()
+                except Exception as e:  # a bug in the runner itself; keep going, report loudly
+                    rec = {"outcome": "experiment_bug", "error": {"message": repr(e)}, "reward": {}}
+                    traceback.print_exc()
+                if rec is None:  # skipped after an abort; stays pending
+                    with lock:
+                        counts["not_run"] = counts.get("not_run", 0) + 1
+                    continue
+                with lock:
+                    outcome = rec.get("outcome")
+                    if outcome in FINAL_OUTCOMES:
+                        done += 1
+                    counts[outcome] = counts.get(outcome, 0) + 1
+                    reward = (rec.get("reward") or {}).get("reward")
+                    extra = "" if outcome == "completed" else f" [{(rec.get('error') or {}).get('category')}]"
+                    print(f"[{done}/{total}]{label} {ep['condition_id']:<20} task {ep['task_id']:>2} "
+                          f"trial {ep['trial']}: {outcome} reward={reward}{extra}", flush=True)
+                    with open(events, "a") as f:
+                        f.write(json.dumps({"at": now_iso(), **ep, "outcome": outcome, "reward": reward,
+                                            "error_category": (rec.get("error") or {}).get("category"),
+                                            "pass": label.strip() or "main"}) + "\n")
+
+    run_pass(pending, previous, "")
+
+    # Automatic retry passes: re-run episodes that ended in a retryable infrastructure
+    # error (outage, rate limit, ...) after a cool-down. Agent errors (model_error) are
+    # final results and never retried; simulator errors and bugs are left for review.
+    for n in range(1, retry_passes + 1):
+        if health.abort_reason:
+            break
+        retry, prev = [], {}
+        for ep in plan_episodes(manifest):
+            rec = load_record(episode_path(exp_dir, ep["condition_id"], ep["task_id"], ep["trial"]))
+            err = (rec or {}).get("error") or {}
+            if rec is not None and rec.get("outcome") == "infrastructure_error" and err.get("retryable"):
+                retry.append(ep)
+                prev[(ep["condition_id"], ep["task_id"], ep["trial"])] = rec
+        if not retry:
+            break
+        print(f"[retry pass {n}/{retry_passes}] {len(retry)} episode(s) ended in retryable infrastructure "
+              f"errors; retrying after {pass_cooldown:.0f}s.", flush=True)
+        time.sleep(pass_cooldown)
+        run_pass(retry, prev, f" (retry {n})")
+
     print(f"Finished. Outcomes this session: {counts}", flush=True)
+    if health.abort_reason:
+        print(f"ABORTED: {health.abort_reason}. Fix it, then: python -m evalaware.run --resume {exp_dir}",
+              flush=True)
+    left = len(pending_episodes(manifest, exp_dir)[0])
+    if left:
+        print(f"{left} episode(s) not final yet. Re-run them with: python -m evalaware.run --resume {exp_dir}",
+              flush=True)
     return counts
 
 
@@ -379,6 +517,11 @@ def parse_args(argv=None):
     p.add_argument("--order-seed", type=int)
     p.add_argument("--episode-max-retries", type=int)
     p.add_argument("--retry-backoff-seconds", type=float)
+    p.add_argument("--circuit-breaker-failures", type=int,
+                   help="consecutive infrastructure errors that pause all workers (0 = off)")
+    p.add_argument("--auto-retry-passes", type=int,
+                   help="end-of-run passes that re-run retryable infrastructure failures (0 = off)")
+    p.add_argument("--retry-pass-cooldown-seconds", type=float)
     p.add_argument("--communicate-scorer", choices=["substring", "semantic"])
     p.add_argument("--dry-run", action="store_true", help="print the plan and exit without calling any model")
     p.add_argument("--log-level", default="WARNING", help="console log level for tau2/LiteLLM (default WARNING)")
@@ -443,7 +586,10 @@ def main(argv=None) -> int:
             print("  ", ep)
         return 0
 
-    missing = {m: missing_api_keys(m) for m in (manifest["agent"]["model"], manifest["user"]["model"])}
+    missing = {
+        manifest[r]["model"]: missing_api_keys(manifest[r]["model"], manifest[r].get("headers_from_env"))
+        for r in ("agent", "user")
+    }
     missing = {m: k for m, k in missing.items() if k}
     if missing:
         sys.exit(f"Missing API credentials: {missing}. Set them in .env (see .env.example).")

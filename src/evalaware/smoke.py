@@ -140,8 +140,8 @@ def main(argv=None) -> int:
     agent = resolve_agent_model(args.model)
     user = resolve_user_model(args.user_model)
     print(f"Agent model: {agent.model}  args={agent.llm_args}")
-    needed = [agent.model] + ([user.model] if args.episode else [])
-    missing = {m: k for m in needed if (k := missing_api_keys(m))}
+    needed = [agent] + ([user] if args.episode else [])
+    missing = {s.model: k for s in needed if (k := missing_api_keys(s.model, s.headers_from_env))}
     if missing:
         _print(False, "credentials", f"missing {missing}; set them in .env")
         return 1

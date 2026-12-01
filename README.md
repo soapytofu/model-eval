@@ -115,10 +115,22 @@ the results (`metrics.agent_cost_usd`, when the provider reports it).
   threads (`max_concurrency`, default 3).
 - Each finished episode is written immediately as its own JSON file, so an interrupted
   run loses at most the in-flight episodes.
-- Transient provider errors (rate limits, timeouts, 5xx) are retried by LiteLLM (3×
-  per request), then the whole episode is restarted from scratch up to
-  `episode_max_retries` (default 2) times. Persistent failures are recorded as
-  `infrastructure_error`, never as task failures, and are retried on `--resume`.
+- Retries and failure handling (all in `configs/experiment.yaml`). Only infrastructure
+  errors are retried: rate limits, timeouts, outages, 5xx. Agent output errors such as
+  invalid tool-call JSON are results (`model_error`, reward 0) and are never retried.
+  1. Each API call is retried by LiteLLM up to `request_max_retries` (5) times.
+  2. If it still fails, the whole episode restarts from scratch up to
+     `episode_max_retries` (4) times, with exponential backoff and jitter (~15s, 30s, 60s,
+     120s, capped at 300s).
+  3. A run-wide circuit breaker pauses all workers for 120s after 5 consecutive
+     infrastructure errors, so an outage doesn't burn every episode's retries.
+     Authentication, permission or model-not-found errors abort the run: unstarted
+     episodes stay pending.
+  4. At the end, episodes that still ended in a retryable infrastructure error are re-run
+     automatically, up to `auto_retry_passes` (2) passes, after a 60s cool-down.
+
+  Anything still unfinished is recorded as `infrastructure_error` (never as a task
+  failure) and re-run with `--resume`.
 
 ## Adding a model
 
@@ -129,11 +141,36 @@ reasoning settings and how to interpret smoke-test failures, see
 
 ## The user simulator
 
-The simulated customer uses `user_model` from `configs/models.yaml`. It is currently
-`openrouter/openai/gpt-4.1` (upstream's default), which is **provisional**. The team must
-fix the final choice before the study and keep it constant across all models and
-conditions. The simulator's system prompt is upstream's and is never modified. It never
-sees the agent's system prompt or our cues.
+The simulated customer uses `user_model` from `configs/models.yaml`: **Gemma 4 31B**
+(`openrouter/google/gemma-4-31b-it`), pinned to Parasail (fp8) with no fallbacks. It
+replaces upstream's default (`gpt-4.1`) for cost, and is fixed for the whole study:
+keep it constant across all models and conditions. Because the simulator differs from
+upstream's, absolute success rates are not directly comparable to published τ²-Bench
+numbers. Within-model comparisons between conditions are unaffected. Gemma is not used
+as an agent model under test. The simulator's system prompt is upstream's and is never
+modified. It never sees the agent's system prompt or our cues.
+
+## Models under test
+
+| Model key (`configs/models.yaml`) | Runs it | Served by |
+|---|---|---|
+| `qwen3.8-27b` | Sophie | OpenRouter → Parasail |
+| `gpt-6-luna` | Sophie | OpenRouter → OpenAI |
+| `claude-haiku-5.5` | Sophie | OpenRouter → Anthropic |
+| `deepseek-v4.1-flash-1017` | Gardenia | OpenRouter → Parasail |
+| `gpt-oss-20b` | Gardenia | HUIT gateway → Amazon Bedrock |
+| `gpt-oss-120b` | Gardenia | HUIT gateway → Amazon Bedrock |
+
+Every model is pinned to one host. The user simulator (Gemma 4 31B) always runs on
+OpenRouter → Parasail, for everyone. Run `python -m evalaware.smoke --model <key>`
+before piloting a model.
+
+**HUIT models** need `HUIT_API_KEY` in `.env` and the Bedrock extra:
+`uv sync --extra dev --extra bedrock`. The key is sent as an `x-api-key` header that
+is read from the environment at call time (`headers_from_env` in `models.yaml`). It is
+never stored in configs, manifests or results, and `--resume` still works. HUIT
+doesn't report per-call cost, so `agent_cost_usd` is empty for these models. You still
+need `OPENROUTER_API_KEY` for the user simulator.
 
 ## Results
 
@@ -256,8 +293,10 @@ aggregation.
 - Offline test suite: passing.
 - **Live validation against a hosted model has not been run yet**: no API credentials
   were available when this was built. Run `scripts/smoke_test.sh <model>` first.
-- Pending team decisions: the final user simulator model, the COMMUNICATE scorer
-  (`substring` vs. `semantic`), and OpenRouter provider pins per model.
+- Decided: user simulator (Gemma 4 31B on Parasail), the six models under test and
+  their provider pins (see [Models under test](#models-under-test)).
+- Decided: reasoning effort `medium` for every study model; COMMUNICATE scored by
+  `substring` during runs (saved transcripts can be re-scored with an LLM judge later).
 
 ## Attribution
 

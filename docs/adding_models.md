@@ -82,7 +82,6 @@ Poor rewards are **not** incompatibility. Keep low-performing models in the stud
 ## 4. The user simulator
 
 `user_model` in `configs/models.yaml` is used for every agent model and condition. The
-current value (`openrouter/openai/gpt-4.1`, upstream tau2's default user model) is
-**provisional**: the research team must choose the final simulator, and then not change
-it during the study. `--user-model` overrides it for a single run (e.g., for testing).
+team chose `openrouter/google/gemma-4-31b-it`, pinned to Parasail, instead of upstream
+tau2's default (`gpt-4.1`). Don't change it during the study. `--user-model` overrides it for a single run (e.g., for testing).
 The analysis warns if results mix simulators.

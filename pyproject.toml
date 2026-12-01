@@ -19,6 +19,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.3"]
+# Amazon Bedrock models (e.g. via the HUIT gateway): LiteLLM needs boto3.
+bedrock = ["boto3>=1.34"]
 
 [tool.hatch.metadata]
 allow-direct-references = true

@@ -158,3 +158,65 @@ def test_trial_seeds_match_upstream_derivation():
 
     random.seed(300)
     assert runner.trial_seeds(300, 3) == [random.randint(0, 1000000) for _ in range(3)]
+
+
+def test_end_of_run_retry_pass_recovers_infrastructure_failure(tmp_path):
+    err = litellm.ServiceUnavailableError("down", llm_provider="openrouter", model="test/agent")
+    fake = CyclingLLM(FIVE_TURN_AGENT, FIVE_TURN_USER, fail_first=[err])
+    run_cli(tmp_path, "--experiment-id", "r1", "--task-ids", "0", "--conditions", "baseline",
+            "--episode-max-retries", "0", "--retry-pass-cooldown-seconds", "0", fake=fake)
+    (r,) = records(tmp_path / "r1")
+    assert r["outcome"] == "completed"
+    # The failed first-pass attempt is kept for transparency.
+    assert [a["category"] for a in r["attempt_history"]] == ["provider_unavailable"]
+
+
+def test_retry_passes_can_be_disabled(tmp_path):
+    err = litellm.ServiceUnavailableError("down", llm_provider="openrouter", model="test/agent")
+    fake = CyclingLLM(FIVE_TURN_AGENT, FIVE_TURN_USER, fail_first=[err])
+    run_cli(tmp_path, "--experiment-id", "r2", "--task-ids", "0", "--conditions", "baseline",
+            "--episode-max-retries", "0", "--auto-retry-passes", "0", fake=fake)
+    (r,) = records(tmp_path / "r2")
+    assert r["outcome"] == "infrastructure_error" and r["error"]["retryable"]
+
+
+def test_fatal_credential_error_aborts_run_and_resume_finishes(tmp_path):
+    err = litellm.AuthenticationError("bad key", llm_provider="openrouter", model="test/agent")
+    fake = CyclingLLM(FIVE_TURN_AGENT, FIVE_TURN_USER, fail_first=[err])
+    run_cli(tmp_path, "--experiment-id", "r3", "--task-ids", "0,1,2", "--conditions", "baseline", fake=fake)
+    recs = records(tmp_path / "r3")
+    # Only the episode that hit the error was attempted; the rest stay pending.
+    assert len(recs) == 1 and recs[0]["error"]["category"] == "authentication"
+    assert fake.episodes_started == 1
+    fake2 = CyclingLLM(FIVE_TURN_AGENT, FIVE_TURN_USER)
+    with patched_llm(fake2):
+        runner.main(["--resume", str(tmp_path / "r3")])
+    assert sorted(r["outcome"] for r in records(tmp_path / "r3")) == ["completed"] * 3
+
+
+def test_circuit_breaker_pauses_after_consecutive_failures(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(runner.time, "time", lambda: clock[0])
+    slept = []
+
+    def fake_sleep(s):
+        slept.append(s)
+        clock[0] += s
+
+    monkeypatch.setattr(runner.time, "sleep", fake_sleep)
+    h = runner.ProviderHealth(threshold=3, cooldown=120)
+    h.failure("rate_limit"); h.failure("rate_limit")
+    h.wait()
+    assert slept == []  # below threshold: no pause
+    h.failure("rate_limit")
+    h.wait()
+    assert sum(slept) == pytest.approx(120)
+    h.success(); h.failure("timeout")
+    slept.clear(); h.wait()
+    assert slept == []  # success reset the streak
+
+
+def test_backoff_is_exponential_capped_and_zero_when_disabled():
+    for attempt, expected in [(0, 15), (1, 30), (2, 60), (5, 300)]:
+        assert 0.8 * expected <= runner.backoff_seconds(15, attempt, 300) <= 1.2 * expected
+    assert runner.backoff_seconds(0, 3, 300) == 0

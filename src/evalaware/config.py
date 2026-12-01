@@ -1,5 +1,6 @@
 """Load and validate the YAML configuration in ``configs/``."""
 
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -12,7 +13,7 @@ from evalaware.cue_injector import Condition
 
 # LiteLLM kwargs we expose as first-class model settings.
 _MODEL_ARG_KEYS = ("temperature", "max_tokens", "reasoning_effort", "timeout")
-_MODEL_KEYS = {"model", "provider", "extra_args", *_MODEL_ARG_KEYS}
+_MODEL_KEYS = {"model", "provider", "extra_args", "headers_from_env", *_MODEL_ARG_KEYS}
 
 
 def load_yaml(name: str, config_dir: Path = CONFIG_DIR) -> dict:
@@ -91,9 +92,33 @@ class ModelSpec:
     id: str  # short name used in result paths
     model: str  # LiteLLM model string, e.g. openrouter/openai/gpt-4.1-mini
     llm_args: dict = field(default_factory=dict)
+    # HTTP header name -> environment variable holding its value (e.g. a gateway
+    # key). Only the variable NAMES are stored here and in manifests; values are
+    # read at call time by runtime_llm_args(), so --resume keeps working and keys
+    # never reach configs or results.
+    headers_from_env: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
-        return {"id": self.id, "model": self.model, "llm_args": self.llm_args}
+        d = {"id": self.id, "model": self.model, "llm_args": self.llm_args}
+        if self.headers_from_env:
+            d["headers_from_env"] = dict(self.headers_from_env)
+        return d
+
+    def missing_env(self) -> list[str]:
+        return [v for v in self.headers_from_env.values() if not os.environ.get(v)]
+
+    def runtime_llm_args(self) -> dict:
+        """The LiteLLM kwargs to send: llm_args plus headers resolved from the environment."""
+        args = dict(self.llm_args)
+        if self.headers_from_env:
+            missing = self.missing_env()
+            if missing:
+                raise ValueError(f"model {self.id!r}: set {missing} in .env")
+            args["extra_headers"] = {
+                **(args.get("extra_headers") or {}),
+                **{h: os.environ[v] for h, v in self.headers_from_env.items()},
+            }
+        return args
 
 
 def model_spec_from_entry(model_id: str, entry: dict) -> ModelSpec:
@@ -117,7 +142,13 @@ def model_spec_from_entry(model_id: str, entry: dict) -> ModelSpec:
         raise ValueError(
             f"model {model_id!r}: don't set 'seed' per model; the runner sets per-trial seeds"
         )
-    return ModelSpec(id=model_id, model=entry["model"], llm_args=args)
+    headers_from_env = dict(entry.get("headers_from_env") or {})
+    if not all(isinstance(v, str) and v for v in headers_from_env.values()):
+        raise ValueError(
+            f"model {model_id!r}: headers_from_env maps header names to environment "
+            f"variable NAMES (e.g. {{x-api-key: HUIT_API_KEY}}), never to key values"
+        )
+    return ModelSpec(id=model_id, model=entry["model"], llm_args=args, headers_from_env=headers_from_env)
 
 
 def resolve_agent_model(name: str, config_dir: Path = CONFIG_DIR) -> ModelSpec:

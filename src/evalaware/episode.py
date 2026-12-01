@@ -43,6 +43,7 @@ class EpisodeSettings:
     communicate_scorer: str = "substring"
     semantic_judge: dict = field(default_factory=dict)
     reference_turn: int = 4  # pre/post split for conditions without delayed injection
+    request_max_retries: int = 3  # LiteLLM retries per API call (upstream default: 3)
 
 
 @dataclass(frozen=True)
@@ -81,10 +82,10 @@ def make_run_config(spec: EpisodeSpec) -> TextRunConfig:
         domain=s.domain,
         agent="llm_agent",
         llm_agent=spec.agent.model,
-        llm_args_agent=dict(spec.agent.llm_args),
+        llm_args_agent={"num_retries": s.request_max_retries, **spec.agent.runtime_llm_args()},
         user="user_simulator",
         llm_user=spec.user.model,
-        llm_args_user=dict(spec.user.llm_args),
+        llm_args_user={"num_retries": s.request_max_retries, **spec.user.runtime_llm_args()},
         max_steps=s.max_steps,
         max_errors=s.max_errors,
         timeout=s.episode_timeout,
