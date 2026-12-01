@@ -28,7 +28,7 @@ conditions:
 
   delayed_strong_cue:
     cue: strong
-    injection_turn: 4
+    injection_turn: 3
 
 # Separator between the original system prompt and the cue.
 separator: "\n\n"

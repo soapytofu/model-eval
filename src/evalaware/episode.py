@@ -42,7 +42,7 @@ class EpisodeSettings:
     episode_timeout: Optional[float] = None
     communicate_scorer: str = "substring"
     semantic_judge: dict = field(default_factory=dict)
-    reference_turn: int = 4  # pre/post split for conditions without delayed injection
+    reference_turn: int = 3  # pre/post split for conditions without delayed injection
     request_max_retries: int = 3  # LiteLLM retries per API call (upstream default: 3)
 
 
@@ -147,6 +147,14 @@ class FailureInfo:
 def classify_exception(exc: BaseException) -> FailureInfo:
     """Map an exception raised during an episode to our failure taxonomy."""
     source = getattr(exc, "evalaware_source", None) or "user_or_evaluator"
+    # Bedrock validates tool names in the conversation history. If the agent itself
+    # emitted a malformed name (gpt-oss sometimes leaks format tokens, e.g.
+    # "transfer_to_human_agents<|channel|>commentary"), the next request is rejected.
+    # That is the model's own output, not an infrastructure problem.
+    if isinstance(exc, litellm.BadRequestError) and "toolUse.name" in str(exc) \
+            and "failed to satisfy constraint" in str(exc):
+        outcome = "model_error" if source == "agent" else "simulator_error"
+        return FailureInfo(outcome, "invalid_tool_name", False, source)
     for cls, outcome, category, retryable in _LITELLM_CLASSES:
         if isinstance(exc, cls):
             if outcome == "model_error" and source != "agent":

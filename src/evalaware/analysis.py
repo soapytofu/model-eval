@@ -99,8 +99,26 @@ def flatten(rec: dict) -> dict:
     return row
 
 
-def load_episodes(paths: list[Path]) -> pd.DataFrame:
-    rows = [flatten(json.loads(f.read_text())) for f in find_episode_files(paths)]
+def resplit(rec: dict, split_turn: int, tool_types: dict[str, str]) -> dict:
+    """Re-split a non-delayed condition's record at ``split_turn`` (delayed ones keep their injection turn)."""
+    from evalaware.metrics import recompute_phases
+
+    phases = rec.get("phases") or {}
+    if phases.get("split_basis") == "injection_turn" or phases.get("split_turn") == split_turn \
+            or not rec.get("inference_log"):
+        return rec
+    new = recompute_phases(rec, split_turn, tool_types) | {"split_basis": "reference_turn_recomputed"}
+    return rec | {"phases": new}
+
+
+def load_episodes(paths: list[Path], split_turn: int | None = None) -> pd.DataFrame:
+    recs = (json.loads(f.read_text()) for f in find_episode_files(paths))
+    if split_turn is not None:
+        from evalaware.metrics import domain_tool_types
+
+        tool_types = domain_tool_types("airline")
+        recs = (resplit(r, split_turn, tool_types) for r in recs)
+    rows = [flatten(r) for r in recs]
     df = pd.DataFrame(rows)
     if not df.empty:
         df["success_num"] = df["success"].map({True: 1.0, False: 0.0})
@@ -209,9 +227,12 @@ def main(argv=None) -> int:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("paths", nargs="+", type=Path, help="experiment directories or a parent directory")
     p.add_argument("--out", type=Path, help="output directory (default: <first path>/analysis)")
+    p.add_argument("--split-turn", type=int,
+                   help="recompute the pre/post split of non-delayed conditions at this customer turn "
+                        "(e.g. to match a delayed run that used a different injection turn)")
     args = p.parse_args(argv)
 
-    df = load_episodes(args.paths)
+    df = load_episodes(args.paths, args.split_turn)
     if df.empty:
         print("No episode records found.")
         return 1
