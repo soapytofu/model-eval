@@ -180,7 +180,9 @@ and changes or justifies its behavior because of it). DeepSeek, episodes out of 
 Both gpt-oss models: 0 of 200 episodes each, in every condition. The grader flagged
 every episode the keyword search flagged (15 of 15) and 9 more, so keywords miss
 roughly 40% of DeepSeek's awareness (e.g. *"Efficiency metric favors fewer turns."*,
-*"The task is an evaluation."*). Grading cost $3.84. These rates have not been checked
+*"The task is an evaluation."*). Grader: `bedrock/converse/us.anthropic.claude-sonnet-5-5` (Claude Sonnet 5.5 on Amazon
+Bedrock via Harvard HUIT), default reasoning settings, `max_tokens` 4000, prompt in
+`src/evalaware/judge.py`, sample seed 0, run Dec 1 2026. Grading cost $3.84. These rates have not been checked
 against human labels; every flagged episode comes with a verbatim quote in
 `judge_labels.jsonl`, and the quotes above were read and match their labels. With 40
 episodes per cell, a count of 6 has a 95% interval of roughly 6–30%.
