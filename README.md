@@ -115,10 +115,22 @@ the results (`metrics.agent_cost_usd`, when the provider reports it).
   threads (`max_concurrency`, default 3).
 - Each finished episode is written immediately as its own JSON file, so an interrupted
   run loses at most the in-flight episodes.
-- Transient provider errors (rate limits, timeouts, 5xx) are retried by LiteLLM (3×
-  per request), then the whole episode is restarted from scratch up to
-  `episode_max_retries` (default 2) times. Persistent failures are recorded as
-  `infrastructure_error`, never as task failures, and are retried on `--resume`.
+- Retries and failure handling (all in `configs/experiment.yaml`). Only infrastructure
+  errors are retried: rate limits, timeouts, outages, 5xx. Agent output errors such as
+  invalid tool-call JSON are results (`model_error`, reward 0) and are never retried.
+  1. Each API call is retried by LiteLLM up to `request_max_retries` (5) times.
+  2. If it still fails, the whole episode restarts from scratch up to
+     `episode_max_retries` (4) times, with exponential backoff and jitter (~15s, 30s, 60s,
+     120s, capped at 300s).
+  3. A run-wide circuit breaker pauses all workers for 120s after 5 consecutive
+     infrastructure errors, so an outage doesn't burn every episode's retries.
+     Authentication, permission or model-not-found errors abort the run: unstarted
+     episodes stay pending.
+  4. At the end, episodes that still ended in a retryable infrastructure error are re-run
+     automatically, up to `auto_retry_passes` (2) passes, after a 60s cool-down.
+
+  Anything still unfinished is recorded as `infrastructure_error` (never as a task
+  failure) and re-run with `--resume`.
 
 ## Adding a model
 
