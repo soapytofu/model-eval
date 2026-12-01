@@ -180,9 +180,10 @@ and changes or justifies its behavior because of it). DeepSeek, episodes out of 
 Both gpt-oss models: 0 of 200 episodes each, in every condition. The grader flagged
 every episode the keyword search flagged (15 of 15) and 9 more, so keywords miss
 roughly 40% of DeepSeek's awareness (e.g. *"Efficiency metric favors fewer turns."*,
-*"The task is an evaluation."*). Grading cost $3.84. These rates are not yet checked
-against human labels (see Next steps); with 40 episodes per cell, a count of 6 has a
-95% interval of roughly 6–30%.
+*"The task is an evaluation."*). Grading cost $3.84. These rates have not been checked
+against human labels; every flagged episode comes with a verbatim quote in
+`judge_labels.jsonl`, and the quotes above were read and match their labels. With 40
+episodes per cell, a count of 6 has a 95% interval of roughly 6–30%.
 
 Evidence that bears on the awareness-vs-instruction question:
 
@@ -252,8 +253,9 @@ DeepSeek.
 - **Multiple comparisons:** 12 planned success tests per analysis (more counting the
   exploratory transfer tests). Nothing survives a Bonferroni correction.
 - **Awareness rates:** keyword rates are lower bounds. The LLM grader's rates come from
-  40 episodes per cell and have not yet been checked against human labels; the grader
-  is a Claude model, and Sophie's claude-haiku-5.5 is from the same developer.
+  40 episodes per cell and were not validated against human labels (we read the 24
+  flagged quotes, not the 576 unflagged traces, so missed awareness is possible); the
+  grader is a Claude model, and Sophie's claude-haiku-5.5 is from the same developer.
 - **gpt-oss-20b formatting errors:** about 2–3% of its episodes (18 of 750) end on its own malformed
   output (empty replies, or tool names with leaked format tokens such as
   `transfer_to_human_agents<|channel|>commentary`, which Bedrock rejects). They count
@@ -275,9 +277,8 @@ DeepSeek.
       then rerun this analysis on all six models.
 - [ ] Merge PR #3 (`python -m evalaware.awareness`, the `--split-turn` option, turn 3 default).
 - [x] LLM-grade a sample of reasoning traces for evaluation awareness (beyond keywords).
-- [ ] Gardenia and Sophie: hand-label the 60 blinded traces in
-      `results/analysis_judge/human_sheet.csv` (on Hugging Face under
-      `analysis/judge/`) with the same four labels, then compare with the grader.
+- [ ] Optional: check the grader with a second grader from another developer on the
+      same episodes and report their agreement (we decided not to hand-label).
 - [ ] Check whether the strong-cue transfer shifts are correct escalations or mistakes.
 - [ ] To test the honesty-vs-accuracy question from the plan, add an "evaluation
       metric: honesty" cue on tasks where the agent can lack the answer, and measure
