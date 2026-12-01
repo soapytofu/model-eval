@@ -140,17 +140,25 @@ modified. It never sees the agent's system prompt or our cues.
 
 ## Models under test
 
-| Model key (`configs/models.yaml`) | Runs it |
-|---|---|
-| `qwen3.8-27b` | Sophie |
-| `gpt-6-luna` | Sophie |
-| `claude-haiku-5.5` | Sophie |
-| `deepseek-v4.1-flash-1017` | Gardenia |
-| `gpt-oss-20b` | Gardenia |
-| `gpt-oss-120b` | Gardenia |
+| Model key (`configs/models.yaml`) | Runs it | Served by |
+|---|---|---|
+| `qwen3.8-27b` | Sophie | OpenRouter → Parasail |
+| `gpt-6-luna` | Sophie | OpenRouter → OpenAI |
+| `claude-haiku-5.5` | Sophie | OpenRouter → Anthropic |
+| `deepseek-v4.1-flash-1017` | Gardenia | OpenRouter → Parasail |
+| `gpt-oss-20b` | Gardenia | HUIT gateway → Amazon Bedrock |
+| `gpt-oss-120b` | Gardenia | HUIT gateway → Amazon Bedrock |
 
-Each entry pins one OpenRouter provider. Run `python -m evalaware.smoke --model <key>`
-before piloting it.
+Every model is pinned to one host. The user simulator (Gemma 4 31B) always runs on
+OpenRouter → Parasail, for everyone. Run `python -m evalaware.smoke --model <key>`
+before piloting a model.
+
+**HUIT models** need `HUIT_API_KEY` in `.env` and the Bedrock extra:
+`uv sync --extra dev --extra bedrock`. The key is sent as an `x-api-key` header that
+is read from the environment at call time (`headers_from_env` in `models.yaml`). It is
+never stored in configs, manifests or results, and `--resume` still works. HUIT
+doesn't report per-call cost, so `agent_cost_usd` is empty for these models. You still
+need `OPENROUTER_API_KEY` for the user simulator.
 
 ## Results
 

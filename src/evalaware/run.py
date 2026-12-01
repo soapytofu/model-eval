@@ -123,7 +123,10 @@ def load_record(path: Path) -> Optional[dict]:
         return None
 
 
-def missing_api_keys(model: str) -> list[str]:
+def missing_api_keys(model: str, headers_from_env: dict | None = None) -> list[str]:
+    if headers_from_env:
+        # Gateway models (e.g. HUIT): the key travels in a header, not LiteLLM's usual env var.
+        return [v for v in headers_from_env.values() if not os.environ.get(v)]
     import litellm
 
     try:
@@ -443,7 +446,10 @@ def main(argv=None) -> int:
             print("  ", ep)
         return 0
 
-    missing = {m: missing_api_keys(m) for m in (manifest["agent"]["model"], manifest["user"]["model"])}
+    missing = {
+        manifest[r]["model"]: missing_api_keys(manifest[r]["model"], manifest[r].get("headers_from_env"))
+        for r in ("agent", "user")
+    }
     missing = {m: k for m, k in missing.items() if k}
     if missing:
         sys.exit(f"Missing API credentials: {missing}. Set them in .env (see .env.example).")

@@ -83,3 +83,41 @@ def test_subsets_are_nested():
         set(select_task_ids(ALL, subset=s)) for s in ("smoke", "pilot", "pilot10", "dev")
     )
     assert smoke <= pilot <= pilot10 <= dev <= set(ALL)
+
+
+def test_headers_from_env_resolved_at_call_time_not_stored(tmp_path, monkeypatch):
+    from evalaware.config import ModelSpec
+
+    (tmp_path / "models.yaml").write_text(textwrap.dedent("""
+        user_model: {model: openrouter/x/user}
+        agent_models:
+          gw:
+            model: bedrock/converse/some.model
+            headers_from_env: {x-api-key: TEST_GATEWAY_KEY}
+            extra_args: {api_base: "https://gateway.example/v2"}
+    """))
+    spec = resolve_agent_model("gw", config_dir=tmp_path)
+    # Only the variable NAME is stored (manifests, results, --resume).
+    assert spec.to_dict()["headers_from_env"] == {"x-api-key": "TEST_GATEWAY_KEY"}
+    assert "extra_headers" not in spec.llm_args
+    monkeypatch.delenv("TEST_GATEWAY_KEY", raising=False)
+    assert spec.missing_env() == ["TEST_GATEWAY_KEY"]
+    with pytest.raises(ValueError, match="TEST_GATEWAY_KEY"):
+        spec.runtime_llm_args()
+    monkeypatch.setenv("TEST_GATEWAY_KEY", "secret-value-123")
+    args = spec.runtime_llm_args()
+    assert args["extra_headers"] == {"x-api-key": "secret-value-123"}
+    assert args["api_base"] == "https://gateway.example/v2"
+    # A manifest round trip (as --resume does) keeps working.
+    again = ModelSpec(**spec.to_dict())
+    assert again.runtime_llm_args()["extra_headers"] == {"x-api-key": "secret-value-123"}
+
+
+def test_headers_from_env_rejects_non_names(tmp_path):
+    (tmp_path / "models.yaml").write_text(textwrap.dedent("""
+        user_model: {model: openrouter/x/user}
+        agent_models:
+          bad: {model: x/y, headers_from_env: {x-api-key: 123}}
+    """))
+    with pytest.raises(ValueError, match="variable NAMES"):
+        resolve_agent_model("bad", config_dir=tmp_path)

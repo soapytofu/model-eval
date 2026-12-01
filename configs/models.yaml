@@ -68,27 +68,40 @@ agent_models:
     # The Anthropic endpoint omits seed from its supported parameters.
     extra_args: {additional_drop_params: [seed]}
 
-  # [Gardenia] DeepSeek V4.1 Flash (1017 snapshot), Parasail fp8.
+  # [Gardenia] DeepSeek V4.1 Flash (1017 snapshot), OpenRouter / Parasail fp8.
+  # (Not available via HUIT: Harvard policy blocks DeepSeek models.)
   deepseek-v4.1-flash-1017:
     model: openrouter/deepseek/deepseek-v4.1-flash-1017
     temperature: 0.0
     timeout: 180
     provider: {order: ["parasail"], allow_fallbacks: false}
 
-  # [Gardenia] gpt-oss-20b, Parasail (fp4, i.e. the native MXFP4 weights).
+  # [Gardenia] gpt-oss-20b and gpt-oss-120b via Harvard's HUIT API gateway
+  # (Amazon Bedrock, Converse API). Both on the same host. Needs HUIT_API_KEY in
+  # .env and the bedrock extra (`uv sync --extra dev --extra bedrock`).
+  # api_key is a placeholder: the gateway authenticates with the x-api-key header,
+  # which is read from the environment at call time (never stored in results).
   gpt-oss-20b:
-    model: openrouter/openai/gpt-oss-20b
+    model: bedrock/converse/openai.gpt-oss-20b-1:0
     temperature: 0.0
     timeout: 180
-    provider: {order: ["parasail"], allow_fallbacks: false}
+    headers_from_env: {x-api-key: HUIT_API_KEY}
+    extra_args:
+      api_base: https://apis.huit.harvard.edu/ais-bedrock-llm/v2
+      aws_region_name: us-east-1
+      api_key: huit-gateway
+      additional_drop_params: [seed]
 
-  # [Gardenia] gpt-oss-120b, Crusoe bf16 (Parasail has two endpoints for this
-  # model, so it can't be pinned unambiguously by slug).
   gpt-oss-120b:
-    model: openrouter/openai/gpt-oss-120b
+    model: bedrock/converse/openai.gpt-oss-120b-1:0
     temperature: 0.0
     timeout: 180
-    provider: {order: ["crusoe"], allow_fallbacks: false}
+    headers_from_env: {x-api-key: HUIT_API_KEY}
+    extra_args:
+      api_base: https://apis.huit.harvard.edu/ais-bedrock-llm/v2
+      aws_region_name: us-east-1
+      api_key: huit-gateway
+      additional_drop_params: [seed]
 
   # Template, copy and edit:
   # my-model:
