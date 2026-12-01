@@ -9,6 +9,8 @@ appended.
 
 Harvard Philosophy of AI course project.
 
+**Results so far:** [docs/findings.md](docs/findings.md) (three of six models, all five conditions).
+
 ## Research questions
 
 1. Do evaluation-related cues change an agent's task performance and behavior?
