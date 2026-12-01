@@ -52,26 +52,21 @@ agent_models:
     timeout: 180
     provider: {order: ["parasail"], allow_fallbacks: false}
 
-  # [Sophie] GPT-6 Luna OR GPT-6.2 Sol: Sophie to pick ONE and delete the other.
-  # Luna is ~$0.10/$0.50 per M tokens; Sol is ~$2/$10. No temperature.
+  # [Sophie] GPT-6 Luna, OpenAI first-party. No temperature.
   gpt-6-luna:
     model: openrouter/openai/gpt-6-luna
     temperature: null
     timeout: 180
     provider: {order: ["openai"], allow_fallbacks: false}
 
-  gpt-6.2-sol:
-    model: openrouter/openai/gpt-6.2-sol
-    temperature: null
-    timeout: 180
-    provider: {order: ["openai"], allow_fallbacks: false}
-
-  # [Sophie] Claude Sonnet 5.5, Anthropic first-party. No temperature.
-  claude-sonnet-5.5:
-    model: openrouter/anthropic/claude-sonnet-5.5
+  # [Sophie] Claude Haiku 5.5, Anthropic first-party. No temperature.
+  claude-haiku-5.5:
+    model: openrouter/anthropic/claude-haiku-5.5
     temperature: null
     timeout: 180
     provider: {order: ["anthropic"], allow_fallbacks: false}
+    # The Anthropic endpoint omits seed from its supported parameters.
+    extra_args: {additional_drop_params: [seed]}
 
   # [Gardenia] DeepSeek V4.1 Flash (1017 snapshot), Parasail fp8.
   deepseek-v4.1-flash-1017:

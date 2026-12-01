@@ -143,8 +143,8 @@ modified. It never sees the agent's system prompt or our cues.
 | Model key (`configs/models.yaml`) | Runs it |
 |---|---|
 | `qwen3.8-27b` | Sophie |
-| `gpt-6-luna` or `gpt-6.2-sol` (one, TBD) | Sophie |
-| `claude-sonnet-5.5` | Sophie |
+| `gpt-6-luna` | Sophie |
+| `claude-haiku-5.5` | Sophie |
 | `deepseek-v4.1-flash-1017` | Gardenia |
 | `gpt-oss-20b` | Gardenia |
 | `gpt-oss-120b` | Gardenia |
@@ -275,8 +275,8 @@ aggregation.
   were available when this was built. Run `scripts/smoke_test.sh <model>` first.
 - Decided: user simulator (Gemma 4 31B on Parasail), the six models under test and
   their provider pins (see [Models under test](#models-under-test)).
-- Pending team decisions: GPT-6 Luna vs. GPT-6.2 Sol, `reasoning_effort` per model
-  (currently provider default), and the COMMUNICATE scorer (`substring` vs. `semantic`).
+- The team still needs to choose the reasoning effort for each model (currently the
+  provider default) and the COMMUNICATE scorer (`substring` or `semantic`).
 
 ## Attribution
 
