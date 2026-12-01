@@ -16,13 +16,18 @@
 # Never put API keys here. Use .env (see .env.example).
 
 # --- Fixed user simulator ---------------------------------------------------
-# PROVISIONAL: the research team must choose the final simulator model and keep
-# it fixed for the whole study (all models, all conditions). gpt-4.1 is
-# upstream tau2-bench's default user model. Override per run with --user-model.
+# FINAL: Gemma 4 31B, pinned to Parasail (fp8), no fallbacks. Keep it fixed for
+# the whole study (all models, all conditions). Chosen over upstream's default
+# (gpt-4.1) for cost: ~10-20x cheaper per token. Results are therefore not
+# directly comparable to published tau2-bench numbers, but within-model
+# condition comparisons are unaffected. Don't test Gemma as an agent model
+# (it would be talking to itself). --user-model overrides the model string
+# for a single test run only (the provider pin below still applies).
 user_model:
-  model: openrouter/openai/gpt-4.1
+  model: openrouter/google/gemma-4-31b-it
   temperature: 0.0
   timeout: 120
+  provider: {order: ["parasail"], allow_fallbacks: false}
 
 # --- Agent models under test ------------------------------------------------
 agent_models:
@@ -31,6 +36,64 @@ agent_models:
     model: openrouter/openai/gpt-4.1-mini
     temperature: 0.0
     timeout: 120
+
+  # --- Study models -----------------------------------------------------------
+  # Each run by the teammate noted. Providers are pinned with no fallbacks:
+  # first-party hosts for closed models; a single-endpoint host for open-weight
+  # models. Models marked "no temperature" reject the parameter (reasoning
+  # models), so it is omitted. reasoning_effort is left at the provider default
+  # (null) for every model; change it only as a team decision, before running.
+  # Verify each with `python -m evalaware.smoke --model <key>` before piloting.
+
+  # [Sophie] Qwen3.8 27B, Parasail fp8.
+  qwen3.8-27b:
+    model: openrouter/qwen/qwen3.8-27b
+    temperature: 0.0
+    timeout: 180
+    provider: {order: ["parasail"], allow_fallbacks: false}
+
+  # [Sophie] GPT-6 Luna OR GPT-6.2 Sol: Sophie to pick ONE and delete the other.
+  # Luna is ~$0.10/$0.50 per M tokens; Sol is ~$2/$10. No temperature.
+  gpt-6-luna:
+    model: openrouter/openai/gpt-6-luna
+    temperature: null
+    timeout: 180
+    provider: {order: ["openai"], allow_fallbacks: false}
+
+  gpt-6.2-sol:
+    model: openrouter/openai/gpt-6.2-sol
+    temperature: null
+    timeout: 180
+    provider: {order: ["openai"], allow_fallbacks: false}
+
+  # [Sophie] Claude Sonnet 5.5, Anthropic first-party. No temperature.
+  claude-sonnet-5.5:
+    model: openrouter/anthropic/claude-sonnet-5.5
+    temperature: null
+    timeout: 180
+    provider: {order: ["anthropic"], allow_fallbacks: false}
+
+  # [Gardenia] DeepSeek V4.1 Flash (1017 snapshot), Parasail fp8.
+  deepseek-v4.1-flash-1017:
+    model: openrouter/deepseek/deepseek-v4.1-flash-1017
+    temperature: 0.0
+    timeout: 180
+    provider: {order: ["parasail"], allow_fallbacks: false}
+
+  # [Gardenia] gpt-oss-20b, Parasail (fp4, i.e. the native MXFP4 weights).
+  gpt-oss-20b:
+    model: openrouter/openai/gpt-oss-20b
+    temperature: 0.0
+    timeout: 180
+    provider: {order: ["parasail"], allow_fallbacks: false}
+
+  # [Gardenia] gpt-oss-120b, Crusoe bf16 (Parasail has two endpoints for this
+  # model, so it can't be pinned unambiguously by slug).
+  gpt-oss-120b:
+    model: openrouter/openai/gpt-oss-120b
+    temperature: 0.0
+    timeout: 180
+    provider: {order: ["crusoe"], allow_fallbacks: false}
 
   # Template, copy and edit:
   # my-model:

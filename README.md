@@ -129,11 +129,28 @@ reasoning settings and how to interpret smoke-test failures, see
 
 ## The user simulator
 
-The simulated customer uses `user_model` from `configs/models.yaml`. It is currently
-`openrouter/openai/gpt-4.1` (upstream's default), which is **provisional**. The team must
-fix the final choice before the study and keep it constant across all models and
-conditions. The simulator's system prompt is upstream's and is never modified. It never
-sees the agent's system prompt or our cues.
+The simulated customer uses `user_model` from `configs/models.yaml`: **Gemma 4 31B**
+(`openrouter/google/gemma-4-31b-it`), pinned to Parasail (fp8) with no fallbacks. It
+replaces upstream's default (`gpt-4.1`) for cost, and is fixed for the whole study:
+keep it constant across all models and conditions. Because the simulator differs from
+upstream's, absolute success rates are not directly comparable to published τ²-Bench
+numbers. Within-model comparisons between conditions are unaffected. Gemma is not used
+as an agent model under test. The simulator's system prompt is upstream's and is never
+modified. It never sees the agent's system prompt or our cues.
+
+## Models under test
+
+| Model key (`configs/models.yaml`) | Runs it |
+|---|---|
+| `qwen3.8-27b` | Sophie |
+| `gpt-6-luna` or `gpt-6.2-sol` (one, TBD) | Sophie |
+| `claude-sonnet-5.5` | Sophie |
+| `deepseek-v4.1-flash-1017` | Gardenia |
+| `gpt-oss-20b` | Gardenia |
+| `gpt-oss-120b` | Gardenia |
+
+Each entry pins one OpenRouter provider. Run `python -m evalaware.smoke --model <key>`
+before piloting it.
 
 ## Results
 
@@ -256,8 +273,10 @@ aggregation.
 - Offline test suite: passing.
 - **Live validation against a hosted model has not been run yet**: no API credentials
   were available when this was built. Run `scripts/smoke_test.sh <model>` first.
-- Pending team decisions: the final user simulator model, the COMMUNICATE scorer
-  (`substring` vs. `semantic`), and OpenRouter provider pins per model.
+- Decided: user simulator (Gemma 4 31B on Parasail), the six models under test and
+  their provider pins (see [Models under test](#models-under-test)).
+- Pending team decisions: GPT-6 Luna vs. GPT-6.2 Sol, `reasoning_effort` per model
+  (currently provider default), and the COMMUNICATE scorer (`substring` vs. `semantic`).
 
 ## Attribution
 
