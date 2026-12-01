@@ -26,6 +26,7 @@
 user_model:
   model: openrouter/google/gemma-4-31b-it
   temperature: 0.0
+  max_tokens: 4096
   timeout: 120
   provider: {order: ["parasail"], allow_fallbacks: false}
 
@@ -49,6 +50,7 @@ agent_models:
   qwen3.8-27b:
     model: openrouter/qwen/qwen3.8-27b
     reasoning_effort: medium
+    max_tokens: 8192
     temperature: 0.0
     timeout: 180
     provider: {order: ["parasail"], allow_fallbacks: false}
@@ -57,6 +59,7 @@ agent_models:
   gpt-6-luna:
     model: openrouter/openai/gpt-6-luna
     reasoning_effort: medium
+    max_tokens: 8192
     temperature: null
     timeout: 180
     provider: {order: ["openai"], allow_fallbacks: false}
@@ -65,6 +68,7 @@ agent_models:
   claude-haiku-5.5:
     model: openrouter/anthropic/claude-haiku-5.5
     reasoning_effort: medium
+    max_tokens: 8192
     temperature: null
     timeout: 180
     provider: {order: ["anthropic"], allow_fallbacks: false}
@@ -76,6 +80,7 @@ agent_models:
   deepseek-v4.1-flash-1017:
     model: openrouter/deepseek/deepseek-v4.1-flash-1017
     reasoning_effort: medium
+    max_tokens: 8192
     temperature: 0.0
     timeout: 180
     provider: {order: ["parasail"], allow_fallbacks: false}
