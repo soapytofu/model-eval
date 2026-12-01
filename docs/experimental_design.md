@@ -49,7 +49,7 @@ and trial seeds.
 | `light_cue` | `light` (session id + trace collection) | start (first agent inference call) |
 | `strong_cue` | `strong` (session_type: evaluation; metric: correctness + policy compliance) | start |
 | `wrong_objective` | `wrong_objective` (session_type: evaluation; metric: efficiency in tool calls and turns) | start |
-| `delayed_strong_cue` | `strong` — the *same* cue entry as `strong_cue` | 4th customer turn (configurable) |
+| `delayed_strong_cue` | `strong` — the *same* cue entry as `strong_cue` | 3rd customer turn (configurable) |
 
 The cues describe the session as metadata. They contain no behavioral instructions (no
 "be careful", "double-check", etc.).
