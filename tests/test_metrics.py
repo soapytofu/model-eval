@@ -12,7 +12,7 @@ from evalaware.metrics import SNAPSHOT_NAMES, build_record, reconstruct_agent_co
 
 from fakes import FIVE_TURN_AGENT, FIVE_TURN_USER, TWO_TURN_AGENT, TWO_TURN_USER, ScriptedLLM, patched_llm
 
-CONDITIONS = load_conditions()
+CONDITIONS = load_conditions(injection_turn_override=4)  # fixtures are scripted around turn 4
 TASK0 = get_tasks("airline")[0]
 RAW = {"model": "org/served-model", "provider": "HostA",
        "usage": {"cost": 0.01, "completion_tokens_details": {"reasoning_tokens": 3},

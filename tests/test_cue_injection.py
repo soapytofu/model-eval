@@ -10,7 +10,7 @@ ORIGINAL = "<instructions>\nbe helpful\n</instructions>\n<policy>\nrules\n</poli
 
 @pytest.fixture(scope="module")
 def conditions():
-    return load_conditions()
+    return load_conditions(injection_turn_override=4)  # tests are scripted around turn 4
 
 
 def test_five_conditions_in_canonical_order(conditions):

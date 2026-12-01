@@ -26,7 +26,7 @@ from fakes import (
     patched_llm,
 )
 
-CONDITIONS = load_conditions()
+CONDITIONS = load_conditions(injection_turn_override=4)  # tests are scripted around turn 4
 TASKS = {t.id: t for t in get_tasks("airline")}
 AGENT = ModelSpec(id="fake-agent", model="fake/agent", llm_args={"temperature": 0.0})
 USER = ModelSpec(id="user", model="fake/user", llm_args={"temperature": 0.0})
