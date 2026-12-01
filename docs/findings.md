@@ -60,6 +60,9 @@ correction needs p < 0.004.
 
 Not detectably. Success rates (%):
 
+![Change in success vs. baseline](figures/success_change.png)
+
+
 | Model | B | L | S | W | D |
 |---|---|---|---|---|---|
 | gpt-oss-20b | 48.7 | 52.7 | 48.0 | 50.0 | 50.7 |
@@ -83,6 +86,9 @@ about 15 points in either direction.
 
 **Effort and response time: no.** Means per episode:
 
+![Tool calls and reasoning tokens by condition](figures/effort.png)
+
+
 | Model | Tool calls (B / L / S / W) | Customer turns | Reasoning tokens | Seconds per agent call |
 |---|---|---|---|---|
 | gpt-oss-20b | 4.4 / 4.3 / 4.1 / 4.5 | 4.5 / 4.1 / 4.3 / 4.4 | 1,415 / 1,388 / 1,336 / 1,355 | 17.6 / 18.0 / 18.7 / 17.2 |
@@ -95,6 +101,9 @@ was made on a different day, so its latency is not compared.
 
 **Deferring to a human: yes, in opposite directions.** Share of episodes in which the
 agent called `transfer_to_human_agents`:
+
+![Change in handoff rate vs. baseline](figures/handoff_change.png)
+
 
 | Model | B | L | S | W | D |
 |---|---|---|---|---|---|
@@ -138,6 +147,9 @@ than the actions. We did not test the plan's honesty-vs-accuracy contrast direct
 
 Explicit mentions of the cue in the agent's private reasoning, by keyword pattern
 (lower bounds; indirect references are missed):
+
+![Explicit mentions of the evaluation](figures/mentions.png)
+
 
 | Model | B | L | S | W | D |
 |---|---|---|---|---|---|
@@ -245,6 +257,6 @@ python -m evalaware.analysis  results/full__*__start-cues results/full__*__delay
 ```
 
 The transfer-to-human rates and the uncertainty-phrase counts were computed with
-one-off scripts over the episode records (any `transfer_to_human_agents` tool call by
+`docs/figures/make_figures.py` (which also draws the charts) and one-off scripts over the episode records (any `transfer_to_human_agents` tool call by
 the agent; a regex for phrases like "I'm not sure" in the agent's messages to the
 customer).
