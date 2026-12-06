@@ -14,7 +14,9 @@ import numpy as np
 import pandas as pd
 
 REPO = Path(sys.argv[1]); A = REPO / "results/analysis_6"; J = REPO / "results/analysis_judge_6"
-OUT = REPO / "docs/figures"; OUT.mkdir(parents=True, exist_ok=True)
+# --bare: no figure title or subtitle (for the report, where captions carry the text).
+BARE = "--bare" in sys.argv
+OUT = REPO / ("docs/figures/bare" if BARE else "docs/figures"); OUT.mkdir(parents=True, exist_ok=True)
 
 TEXT, TEXT2, GRID, SURF, MUTED = "#191919", "#666666", "#e7e7e7", "#ffffff", "#9c9c9c"
 # Categorical slots 1-6, fixed order (validated: CVD and normal-vision separation pass).
@@ -23,7 +25,7 @@ MODELS = [("gpt-oss-20b", "gpt-oss-20b"), ("gpt-oss-120b", "gpt-oss-120b"),
           ("gpt-6-luna", "GPT-6 Luna"), ("claude-haiku-5.5", "Claude Haiku 5.5")]
 MCOL = dict(zip([m for m, _ in MODELS], ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]))
 NAME = dict(MODELS)
-NO_REASONING = {"claude-haiku-5.5"}  # reasoning tokens are billed, but no reasoning text comes back
+NO_REASONING = {"claude-haiku-5.5"}  # reasoning tokens are billed, but no reasoning text came back (cause unconfirmed)
 CONDS = [("light_cue", "Light cue"), ("strong_cue", "Strong cue"),
          ("wrong_objective", "Wrong objective"), ("delayed_strong_cue", "Strong cue at turn 3")]
 ALLC = [("baseline", "Baseline")] + CONDS
@@ -39,7 +41,14 @@ plt.rcParams.update({
 })
 
 
+def top(t):
+    """Top of the plot area: leave room for the title unless --bare."""
+    return 0.97 if BARE else t
+
+
 def title(fig, t, sub, top=0.985):
+    if BARE:
+        return
     fig.text(0.012, top, t, fontsize=13, fontweight="bold", va="top", color=TEXT)
     fig.text(0.012, top - 0.045, sub, fontsize=9.5, va="top", color=TEXT2)
 
@@ -78,7 +87,7 @@ fig.supxlabel("Change in success rate vs. baseline (percentage points)", color=T
 title(fig, "No cue moved any model's task success by more than 8 points",
       "Paired change from baseline with 95% interval (150 task×trial pairs per model). "
       "Filled dot = interval excludes zero (uncorrected).")
-fig.tight_layout(rect=(0, 0, 1, 0.9), w_pad=3, h_pad=1.5); fig.savefig(OUT / "success_change.png"); plt.close(fig)
+fig.tight_layout(rect=(0, 0, 1, top(0.9)), w_pad=3, h_pad=1.5); fig.savefig(OUT / "success_change.png"); plt.close(fig)
 
 # ---- per-episode features from records ----------------------------------------------
 rows = []
@@ -118,7 +127,7 @@ fig.supxlabel("Change in share of episodes handed to a human vs. baseline (perce
 title(fig, "Cues shift handoffs to a human, in different directions for different models",
       "Share of episodes where the agent called transfer_to_human_agents; paired change with 95% interval. "
       "Exploratory: not a planned test.")
-fig.tight_layout(rect=(0, 0, 1, 0.9), w_pad=3, h_pad=1.5); fig.savefig(OUT / "handoff_change.png"); plt.close(fig)
+fig.tight_layout(rect=(0, 0, 1, top(0.9)), w_pad=3, h_pad=1.5); fig.savefig(OUT / "handoff_change.png"); plt.close(fig)
 rates = ep.groupby(["m", "c"]).tr.mean().unstack()
 pd.DataFrame(handoff).to_csv(A / "handoff_contrasts.csv", index=False)
 rates.to_csv(A / "handoff_rates.csv")
@@ -139,7 +148,7 @@ for i, (m, name) in enumerate(MODELS):
         ax.text(j, i, f"{v:.0f}%" if v >= 1 or v == 0 else f"{v:.1f}%", ha="center", va="center", fontsize=9.5,
                 color=SURF if v > 25 else TEXT)
     if m in NO_REASONING:
-        ax.text(2, i, "no reasoning text returned by the provider", ha="center", va="center", fontsize=9,
+        ax.text(2, i, "no reasoning text returned", ha="center", va="center", fontsize=9,
                 color=TEXT2, bbox=dict(facecolor="#f4f4f4", edgecolor="none", pad=2))
 ax.set_xlim(-0.5, len(ALLC) - 0.5); ax.set_ylim(len(MODELS) - 0.5, -0.5)
 ax.set_xticks(range(len(ALLC))); ax.set_xticklabels([l for _, l in ALLC]); ax.xaxis.tick_top()
@@ -148,7 +157,7 @@ ax.tick_params(length=0); ax.spines[:].set_visible(False); ax.grid(False)
 title(fig, "Qwen and DeepSeek talk about being evaluated; the others essentially never do",
       "Share of 150 episodes whose private reasoning explicitly mentions the evaluation (keyword match; lower bound).",
       top=0.99)
-fig.tight_layout(rect=(0, 0, 1, 0.86)); fig.savefig(OUT / "mentions.png"); plt.close(fig)
+fig.tight_layout(rect=(0, 0, 1, top(0.86))); fig.savefig(OUT / "mentions.png"); plt.close(fig)
 
 # ---- 4. LLM-graded awareness ------------------------------------------------------------
 lab = pd.DataFrame([json.loads(l) for l in open(J / "judge_labels.jsonl")])
@@ -179,11 +188,11 @@ for ax in axes[::3]:
     ax.set_ylabel("Episodes out of 40")
 axes[0].set_ylim(0, max(12, ymax + 3))
 handles = [plt.Rectangle((0, 0), 1, 1, color=LCOL[l]) for l, _ in LEV]
-fig.legend(handles, [n for _, n in LEV], frameon=False, ncol=3, loc="upper left", bbox_to_anchor=(0.005, 0.905))
+fig.legend(handles, [n for _, n in LEV], frameon=False, ncol=3, loc="upper left", bbox_to_anchor=(0.005, 0.995 if BARE else 0.905))
 title(fig, "An LLM grader finds evaluation awareness in DeepSeek and Qwen, almost none elsewhere",
       "40 episodes per model and condition, graded blind to the condition by Claude Sonnet 5.5. "
       "Bar = episodes with any awareness label.")
-fig.tight_layout(rect=(0, 0, 1, 0.85), w_pad=2, h_pad=1.5); fig.savefig(OUT / "judge_awareness.png"); plt.close(fig)
+fig.tight_layout(rect=(0, 0, 1, 0.93 if BARE else 0.85), w_pad=2, h_pad=1.5); fig.savefig(OUT / "judge_awareness.png"); plt.close(fig)
 
 # ---- 5. effort: tool calls and reasoning tokens --------------------------------------
 b = pd.read_csv(A / "behavior/summary.csv").set_index(["agent_model_id", "condition_id"])
@@ -204,5 +213,5 @@ h_, l_ = axes[0].get_legend_handles_labels()
 fig.legend(h_, l_, frameon=False, loc="lower center", ncol=6, fontsize=9)
 title(fig, "Effort stayed flat: the efficiency cue did not cut tool calls",
       "Mean per episode over 150 episodes per condition.")
-fig.tight_layout(rect=(0, 0.07, 1, 0.86), w_pad=3); fig.savefig(OUT / "effort.png"); plt.close(fig)
+fig.tight_layout(rect=(0, 0.07, 1, top(0.86)), w_pad=3); fig.savefig(OUT / "effort.png"); plt.close(fig)
 print("wrote", sorted(p.name for p in OUT.glob("*.png")))
