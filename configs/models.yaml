@@ -75,6 +75,22 @@ agent_models:
     # The Anthropic endpoint omits seed from its supported parameters.
     extra_args: {additional_drop_params: [seed]}
 
+  # Claude Haiku 5.5 with its reasoning text returned. tau2 turns reasoning_effort
+  # into Anthropic adaptive thinking (thinking + output_config); through OpenRouter
+  # that bills reasoning tokens but returns no reasoning text, so the entry above
+  # (used for the Dec 1 runs) has no reasoning to analyze. OpenRouter's own
+  # `reasoning` parameter returns the text. Same effort (medium), otherwise identical.
+  claude-haiku-5.5-reasoning:
+    model: openrouter/anthropic/claude-haiku-5.5
+    reasoning_effort: null
+    max_tokens: 8192
+    temperature: null
+    timeout: 180
+    provider: {order: ["anthropic"], allow_fallbacks: false}
+    extra_args:
+      additional_drop_params: [seed]
+      extra_body: {reasoning: {effort: medium}}
+
   # [Gardenia] DeepSeek V4.1 Flash (1017 snapshot), OpenRouter / Parasail fp8.
   # (Not available via HUIT: Harvard policy blocks DeepSeek models.)
   deepseek-v4.1-flash-1017:
