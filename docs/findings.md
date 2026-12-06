@@ -190,8 +190,10 @@ Explicit mentions of the cue in the agent's private reasoning, by keyword patter
 | GPT-6 Luna | 0% | 0% | 0% | 0% | 0% |
 | Claude Haiku 5.5 | n/a | n/a | n/a | n/a | n/a |
 
-Haiku's provider bills reasoning tokens (about 1,500 per episode) but returns no
-reasoning text, so neither the keyword search nor the grader can see it. No model
+Haiku bills reasoning tokens (about 1,500 per episode), but no reasoning text came
+back through OpenRouter in any of its calls, so neither the keyword search nor the
+grader can see it. We have not confirmed whether the text was withheld or simply not
+requested. No model
 deliberately told the customer about the evaluation. The keyword search flags two
 customer-facing messages in 4,500 episodes: one is a false positive (Qwen: "each would
 be evaluated on its own"), the other is gpt-oss-120b leaking its reasoning, including
